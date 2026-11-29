@@ -1,6 +1,6 @@
 # scenario: shopperWithCart
 # Store creation is off in the dashboard (STORE_CREATION_ENABLED), so someone
-# without a store is told so. They create stores on the web.
+# without a store is told so, and can sign out. They create stores on the web.
 appId: app.habiti.dashboard.dev
 ---
 - runFlow: ../subflows/launch.yaml
@@ -21,3 +21,7 @@ appId: app.habiti.dashboard.dev
     visible: No stores
     timeout: 15000
 - assertVisible: You do not have access to any stores.
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Email address
+    timeout: 10000

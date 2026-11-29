@@ -4,7 +4,7 @@ export { BaseInput } from './Input';
 export { default as BottomModal } from './BottomModal';
 export { default as Button } from './Button';
 export { default as Checkbox } from './Checkbox';
-export { default as CustomImage } from './CustomImage';
+export { default as CustomImage, secureImageUrl } from './CustomImage';
 export { default as Dialog } from './Dialog';
 export { default as EmptyState } from './EmptyState';
 export { default as FormInput } from './FormInput';

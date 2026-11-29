@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
-import { Screen, Spacer } from '@habiti/components';
+import { Screen, Spacer, secureImageUrl } from '@habiti/components';
 import * as ImagePicker from 'expo-image-picker';
 
 import type { AppStackScreenProps } from '../navigation/types';
@@ -87,7 +87,7 @@ const ProductImages: React.FC<
 				{images?.map(({ id, path }) => (
 					<Image
 						key={id}
-						source={{ uri: path.replace('http://', 'https://') }}
+						source={{ uri: secureImageUrl(path) }}
 						style={styles.image}
 					/>
 				))}

@@ -36,11 +36,16 @@ const CustomImage: React.FC<CustomImageProps> = ({
 		>
 			<Image
 				style={styles.image}
-				source={{ uri: uri?.replace('http://', 'https://') }}
+				source={{ uri: uri ? secureImageUrl(uri) : uri }}
 			/>
 		</View>
 	);
 };
+
+export const secureImageUrl = (url: string) =>
+	/^http:\/\/(localhost|127\.|10\.|192\.168\.)/.test(url)
+		? url
+		: url.replace(/^http:\/\//, 'https://');
 
 const styles = StyleSheet.create({
 	container: {

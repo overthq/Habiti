@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import React from 'react';
 import { useCartsQuery } from '@/data/queries';
 import { useUpdateCartProductQuantityMutation } from '@/data/mutations';
@@ -114,6 +114,26 @@ const CartItem: React.FC<CartItemProps> = ({ cart: initialCart }) => {
 	}, [initialCart.id, updateQuantityMutation]);
 
 	const debouncedProcessUpdates = useDebounce(processBatchedUpdates, 1000);
+	const navigate = useNavigate();
+
+	// Checkout reads the cart as it loads, so pending changes have to land first.
+	const goToCheckout = async (event: React.MouseEvent) => {
+		event.preventDefault();
+		const updates = Array.from(pendingUpdatesRef.current.entries());
+		pendingUpdatesRef.current.clear();
+
+		await Promise.all(
+			updates.map(([productId, quantity]) =>
+				updateQuantityMutation.mutateAsync({
+					cartId: initialCart.id,
+					productId,
+					quantity
+				})
+			)
+		).catch(() => undefined);
+
+		navigate({ to: '/carts/$id', params: { id: initialCart.id } });
+	};
 
 	const handleQuantityChange = React.useCallback(
 		(productId: string, quantity: number) => {
@@ -177,7 +197,11 @@ const CartItem: React.FC<CartItemProps> = ({ cart: initialCart }) => {
 					</p>
 				</div>
 				<Button asChild size='sm'>
-					<Link to='/carts/$id' params={{ id: initialCart.id }}>
+					<Link
+						to='/carts/$id'
+						params={{ id: initialCart.id }}
+						onClick={goToCheckout}
+					>
 						Checkout
 					</Link>
 				</Button>

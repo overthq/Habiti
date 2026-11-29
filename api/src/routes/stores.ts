@@ -10,6 +10,7 @@ import { parseNestedQuery, productFiltersSchema } from '../utils/queries';
 import * as AuthLogic from '../core/logic/auth';
 import * as StoreLogic from '../core/logic/stores';
 import * as Schemas from '../core/validations/rest';
+import { ProductStatus } from '../generated/prisma/client';
 
 const stores = new Hono<AppEnv>();
 
@@ -71,11 +72,11 @@ stores.get('/:id', optionalAuth, async c => {
 stores.get('/:id/products', optionalAuth, async c => {
 	const id = c.req.param('id');
 
-	const products = await StoreLogic.getStoreProducts(
-		c,
-		id,
-		productFiltersSchema.parse(parseNestedQuery(c.req.query()))
-	);
+	const filters = productFiltersSchema.parse(parseNestedQuery(c.req.query()));
+	const products = await StoreLogic.getStoreProducts(c, id, {
+		...filters,
+		status: ProductStatus.Active
+	});
 	return c.json({ products });
 });
 

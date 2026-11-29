@@ -16,6 +16,7 @@ import {
 	Icon,
 	Screen,
 	Spacer,
+	TextButton,
 	Typography,
 	useTheme
 } from '@habiti/components';
@@ -23,7 +24,7 @@ import {
 import useStore from '../state';
 import { navigationRef } from '../lib/navigation';
 import { useManagedStoresQuery } from '../data/queries';
-import { useSwitchStoreMutation } from '../data/mutations';
+import { useLogoutMutation, useSwitchStoreMutation } from '../data/mutations';
 import type { StoreWithImage } from '@habiti/data';
 import type { AppStackScreenProps } from '../navigation/types';
 import { STORE_CREATION_ENABLED } from '../lib/features';
@@ -32,6 +33,7 @@ const StoreSelect: React.FC<AppStackScreenProps<'StoreSelect'>> = ({
 	navigation
 }) => {
 	const { isLoading, data } = useManagedStoresQuery();
+	const logoutMutation = useLogoutMutation();
 	const { top, bottom } = useSafeAreaInsets();
 
 	const handleAddStore = React.useCallback(() => {
@@ -57,6 +59,12 @@ const StoreSelect: React.FC<AppStackScreenProps<'StoreSelect'>> = ({
 					<Typography variant='secondary'>
 						You do not have access to any stores.
 					</Typography>
+
+					<Spacer y={16} />
+
+					<TextButton onPress={() => logoutMutation.mutate()}>
+						Sign out
+					</TextButton>
 				</SafeAreaView>
 			</Screen>
 		);
