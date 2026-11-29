@@ -7,7 +7,7 @@ import {
 import type {
 	ProductDetail,
 	ProductViewerContext,
-	ProductWithImages
+	Product
 } from '@habiti/data';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { AppStackParamList } from '../navigation/types';
@@ -19,7 +19,7 @@ import {
 
 interface ProductContextType {
 	product: ProductDetail;
-	relatedProducts: ProductWithImages[];
+	relatedProducts: Product[];
 	cartCommitFetching: boolean;
 	onCartCommit: () => void;
 	cartCommitDisabled: boolean;
@@ -35,7 +35,7 @@ const ProductContext = React.createContext<ProductContextType | null>(null);
 interface ProductProviderProps {
 	children: React.ReactNode;
 	product: ProductDetail;
-	relatedProducts: ProductWithImages[];
+	relatedProducts: Product[];
 	viewerContext?: ProductViewerContext | null;
 }
 

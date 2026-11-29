@@ -47,6 +47,7 @@ Ports in dev: API 4000, fake Paystack 4010, web 3000, admin 3001, Metro 8081 (ap
 - Without Cloudinary keys, uploads are written to `api/.uploads` and served from `/files`. With `PAYSTACK_BASE_URL` pointed at the fake Paystack (`api/src/test/fake-paystack.ts`), payments, bank lookups and payouts work offline, webhooks included.
 - Signing in: read the code with `bun stack logs api | grep devOtp` (add `--e2e` for the e2e stack). Test runners read it from Redis with `bun run --cwd api e2e otp <email>`.
 - `bun run db:reset` wipes and reseeds the dev database. `bun setup` never wipes it.
+- Every route the apps call is declared with `createRoute`: request bodies from `api/src/core/validations/rest.ts`, responses from `responses.ts` beside it, returned through `serialize` (which drops unlisted fields). Paystack callbacks, webhooks, health, metrics and files stay plain Hono. After changing a route, run `bun run --cwd api openapi` to regenerate `packages/data/openapi.json` and `packages/data/src/openapi.gen.ts`; `packages/data` types and `ResponseOf` come from it, and CI fails if it is stale.
 - Run Prisma's CLI as `bunx --bun prisma ...` (e.g. `cd api && bunx --bun prisma migrate dev` for a schema change): under Node 22.9 it fails with `ERR_REQUIRE_ESM`.
 
 ## Testing

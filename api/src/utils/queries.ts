@@ -207,8 +207,10 @@ export const hydrateQuery = (
 	const fieldEnum = z.enum(allowedFields as [string, ...string[]]);
 	const orderEnum = z.enum(allowedOrderBy as [string, ...string[]]);
 
-	const filterSchema = z.record(fieldEnum, filterOpsSchema).optional();
-	const orderBySchema = z.record(orderEnum, z.enum(['asc', 'desc'])).optional();
+	const filterSchema = z.partialRecord(fieldEnum, filterOpsSchema).optional();
+	const orderBySchema = z
+		.partialRecord(orderEnum, z.enum(['asc', 'desc']))
+		.optional();
 
 	const filterParse = filterSchema.safeParse(query.filter);
 	const orderByParse = orderBySchema.safeParse(query.orderBy);
@@ -217,14 +219,14 @@ export const hydrateQuery = (
 		const errors = [
 			...(filterParse.success
 				? []
-				: filterParse.error.errors.map(e => ({
+				: filterParse.error.issues.map(e => ({
 						field: ['filter', ...e.path].join('.'),
 						message: e.message,
 						code: e.code
 					}))),
 			...(orderByParse.success
 				? []
-				: orderByParse.error.errors.map(e => ({
+				: orderByParse.error.issues.map(e => ({
 						field: ['orderBy', ...e.path].join('.'),
 						message: e.message,
 						code: e.code

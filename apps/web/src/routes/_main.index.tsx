@@ -8,7 +8,7 @@ import { useLandingHighlightsQuery, useOrdersQuery } from '@/data/queries';
 import {
 	OrderStatus,
 	type FeaturedProduct,
-	type StoreWithImage,
+	type Store,
 	type UserOrder
 } from '@habiti/data';
 import {
@@ -134,7 +134,7 @@ const Section: React.FC<React.PropsWithChildren<SectionProps>> = ({
 };
 
 interface TrendingStoresSectionProps {
-	stores: StoreWithImage[];
+	stores: Store[];
 	isLoading: boolean;
 }
 
@@ -160,7 +160,7 @@ const TrendingStoresSection: React.FC<TrendingStoresSectionProps> = ({
 };
 
 interface StoreCardProps {
-	store: StoreWithImage;
+	store: Store;
 }
 
 const StoreCard: React.FC<StoreCardProps> = ({ store }) => {

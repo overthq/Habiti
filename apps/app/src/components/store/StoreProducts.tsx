@@ -12,11 +12,7 @@ import { useStoreProductsQuery } from '../../data/queries';
 import useDebounced from '../../hooks/useDebounced';
 import useRefresh from '../../hooks/useRefresh';
 
-import type {
-	ProductWithImages,
-	StoreDetail,
-	StoreViewerContext
-} from '@habiti/data';
+import type { Product, StoreDetail, StoreViewerContext } from '@habiti/data';
 import type { AppStackParamList } from '../../navigation/types';
 
 interface StoreProductsProps {
@@ -42,7 +38,7 @@ const StoreProducts: React.FC<StoreProductsProps> = ({
 	const { navigate } = useNavigation<NavigationProp<AppStackParamList>>();
 	const { theme } = useTheme();
 	const { bottom } = useSafeAreaInsets();
-	const listRef = React.useRef<FlashListRef<ProductWithImages>>(null);
+	const listRef = React.useRef<FlashListRef<Product>>(null);
 
 	const products = data?.products;
 
@@ -102,7 +98,7 @@ const StoreProducts: React.FC<StoreProductsProps> = ({
 };
 
 interface StoreListItemProps {
-	item: ProductWithImages;
+	item: Product;
 	onPress(): void;
 	side: 'left' | 'right';
 }

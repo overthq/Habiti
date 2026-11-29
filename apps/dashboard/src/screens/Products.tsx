@@ -25,7 +25,7 @@ import useRefresh from '../hooks/useRefresh';
 import { useProductsQuery } from '../data/queries';
 import { useProductsFilterStore, ProductsFilters } from '../state/filters';
 import { useSheet } from '../navigation/useSheet';
-import type { ProductFilters, ProductWithImages } from '@habiti/data';
+import type { ProductFilters, Product } from '@habiti/data';
 import type {
 	ProductsStackParamList,
 	ProductsStackScreenProps
@@ -52,7 +52,7 @@ const Products = ({ navigation }: ProductsStackScreenProps<'ProductsList'>) => {
 };
 
 interface ProductsContextType {
-	products: ProductWithImages[];
+	products: Product[];
 	isLoading: boolean;
 	refreshing: boolean;
 	refresh: () => void;
@@ -185,7 +185,7 @@ const ProductList: React.FC = () => {
 	const { products, search, refreshing, refresh } = useProductsContext();
 	const [editMode, setEditMode] = React.useState(false);
 	const [selectedProducts, setSelectedProducts] = React.useState<string[]>([]);
-	const listRef = React.useRef<FlashListRef<ProductWithImages>>(null);
+	const listRef = React.useRef<FlashListRef<Product>>(null);
 	const [tabBarHeight, setTabBarHeight] = React.useState(0);
 	const categoryId = useProductsFilterStore(state => state.filters.categoryId);
 	const sortBy = useProductsFilterStore(state => state.filters.sortBy);
@@ -219,7 +219,7 @@ const ProductList: React.FC = () => {
 		setSelectedProducts([]);
 	}, []);
 
-	const renderProduct: ListRenderItem<ProductWithImages> = React.useCallback(
+	const renderProduct: ListRenderItem<Product> = React.useCallback(
 		({ item }) => {
 			return (
 				<ProductsListItem
@@ -282,7 +282,7 @@ const listStyles = StyleSheet.create({
 });
 
 interface ProductsListItemProps {
-	product: ProductWithImages;
+	product: Product;
 	onPress(): void;
 	onLongPress?(): void;
 }

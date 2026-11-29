@@ -32,7 +32,7 @@ import {
 	useBulkUpdateProductsMutation
 } from '@/data/mutations';
 import {
-	type ListedProduct,
+	type AdminListedProduct,
 	type ProductFilters,
 	ProductStatus
 } from '@habiti/data';
@@ -43,7 +43,7 @@ export const Route = createFileRoute('/_dashboard/products/')({
 	component: ProductsPage
 });
 
-const columns: ColumnDef<ListedProduct>[] = [
+const columns: ColumnDef<AdminListedProduct>[] = [
 	{
 		id: 'select',
 		header: ({ table }) => (

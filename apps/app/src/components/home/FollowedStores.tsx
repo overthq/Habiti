@@ -3,11 +3,11 @@ import { View, Pressable, StyleSheet, FlatList } from 'react-native';
 import { Avatar, SectionHeader, Spacer, Typography } from '@habiti/components';
 import { useNavigation, NavigationProp } from '@react-navigation/native';
 
-import type { StoreWithImage } from '@habiti/data';
+import type { Store } from '@habiti/data';
 import type { HomeStackParamList } from '../../navigation/types';
 
 interface FollowedStoresProps {
-	followed: StoreWithImage[];
+	followed: Store[];
 }
 
 const FollowedStores: React.FC<FollowedStoresProps> = ({ followed }) => {
@@ -55,7 +55,7 @@ const FollowedStores: React.FC<FollowedStoresProps> = ({ followed }) => {
 };
 
 interface FollowedStoresItemProps {
-	store: StoreWithImage;
+	store: Store;
 	onPress(): void;
 }
 

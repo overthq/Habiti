@@ -1,0 +1,6866 @@
+{
+	"openapi": "3.1.0",
+	"info": {
+		"title": "Habiti API",
+		"version": "1.0.0"
+	},
+	"components": {
+		"schemas": {
+			"CurrentUser": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/PublicUser"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"email": {
+								"type": [
+									"string",
+									"null"
+								]
+							},
+							"isAnonymous": {
+								"type": "boolean"
+							},
+							"createdAt": {
+								"type": "string",
+								"format": "date-time"
+							},
+							"updatedAt": {
+								"type": "string",
+								"format": "date-time"
+							}
+						},
+						"required": [
+							"email",
+							"isAnonymous",
+							"createdAt",
+							"updatedAt"
+						]
+					}
+				]
+			},
+			"PublicUser": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"name"
+				]
+			},
+			"RegisterBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"email": {
+						"type": "string",
+						"format": "email"
+					}
+				},
+				"required": [
+					"name",
+					"email"
+				]
+			},
+			"Message": {
+				"type": "object",
+				"properties": {
+					"message": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"message"
+				]
+			},
+			"LoginBody": {
+				"type": "object",
+				"properties": {
+					"email": {
+						"type": "string",
+						"format": "email"
+					}
+				},
+				"required": [
+					"email"
+				]
+			},
+			"SignInResponse": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/SessionTokens"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"userId": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"userId"
+						]
+					}
+				]
+			},
+			"SessionTokens": {
+				"type": "object",
+				"properties": {
+					"accessToken": {
+						"type": "string"
+					},
+					"refreshToken": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"accessToken",
+					"refreshToken"
+				]
+			},
+			"VerifyCodeBody": {
+				"type": "object",
+				"properties": {
+					"email": {
+						"type": "string",
+						"format": "email"
+					},
+					"code": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"email",
+					"code"
+				]
+			},
+			"AppleSignInBody": {
+				"type": "object",
+				"properties": {
+					"identityToken": {
+						"type": "string"
+					},
+					"fullName": {
+						"type": "string"
+					},
+					"createIfMissing": {
+						"type": "boolean"
+					},
+					"nonce": {
+						"type": "string",
+						"minLength": 16,
+						"maxLength": 256
+					}
+				},
+				"required": [
+					"identityToken"
+				]
+			},
+			"RefreshSessionBody": {
+				"type": "object",
+				"properties": {
+					"refreshToken": {
+						"type": "string"
+					},
+					"storeId": {
+						"type": "string",
+						"format": "uuid"
+					}
+				}
+			},
+			"SwitchStoreBody": {
+				"type": "object",
+				"properties": {
+					"storeId": {
+						"type": "string",
+						"format": "uuid"
+					}
+				},
+				"required": [
+					"storeId"
+				]
+			},
+			"LogoutBody": {
+				"type": "object",
+				"properties": {
+					"refreshToken": {
+						"type": "string"
+					}
+				}
+			},
+			"GetProductResponse": {
+				"type": "object",
+				"properties": {
+					"product": {
+						"$ref": "#/components/schemas/ProductDetail"
+					},
+					"viewerContext": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/ProductViewerContext"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"product",
+					"viewerContext"
+				]
+			},
+			"ProductDetail": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/CategorizedProduct"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"store": {
+								"$ref": "#/components/schemas/Store"
+							},
+							"reviews": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/ProductReview"
+								}
+							}
+						},
+						"required": [
+							"store",
+							"reviews"
+						]
+					}
+				]
+			},
+			"Image": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"path": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"path"
+				]
+			},
+			"ProductCategory": {
+				"type": "object",
+				"properties": {
+					"productId": {
+						"type": "string"
+					},
+					"categoryId": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"category": {
+						"$ref": "#/components/schemas/StoreProductCategory"
+					}
+				},
+				"required": [
+					"productId",
+					"categoryId",
+					"createdAt",
+					"updatedAt",
+					"category"
+				]
+			},
+			"StoreProductCategory": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"storeId": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": [
+					"id",
+					"storeId",
+					"name",
+					"description",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"Store": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"website": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"twitter": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"instagram": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"whatsapp": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"unlisted": {
+						"type": "boolean"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"image": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/Image"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"description",
+					"website",
+					"twitter",
+					"instagram",
+					"whatsapp",
+					"unlisted",
+					"createdAt",
+					"updatedAt",
+					"image"
+				]
+			},
+			"ProductReview": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"userId": {
+						"type": "string"
+					},
+					"productId": {
+						"type": "string"
+					},
+					"body": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"rating": {
+						"type": "integer"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"user": {
+						"$ref": "#/components/schemas/PublicUser"
+					}
+				},
+				"required": [
+					"id",
+					"userId",
+					"productId",
+					"body",
+					"rating",
+					"createdAt",
+					"updatedAt",
+					"user"
+				]
+			},
+			"CategorizedProduct": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Product"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"categories": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/ProductCategory"
+								}
+							}
+						},
+						"required": [
+							"categories"
+						]
+					}
+				]
+			},
+			"Product": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"unitPrice": {
+						"type": "integer"
+					},
+					"quantity": {
+						"type": "integer"
+					},
+					"storeId": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"Active",
+							"Draft",
+							"Archived"
+						]
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"images": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Image"
+						}
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"description",
+					"unitPrice",
+					"quantity",
+					"storeId",
+					"status",
+					"createdAt",
+					"updatedAt",
+					"images"
+				]
+			},
+			"ProductViewerContext": {
+				"type": "object",
+				"properties": {
+					"cartProduct": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/CartProduct"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"cartProduct"
+				]
+			},
+			"CartProduct": {
+				"type": "object",
+				"properties": {
+					"cartId": {
+						"type": "string"
+					},
+					"productId": {
+						"type": "string"
+					},
+					"quantity": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"cartId",
+					"productId",
+					"quantity"
+				]
+			},
+			"CreateReviewBody": {
+				"type": "object",
+				"properties": {
+					"rating": {
+						"type": "number",
+						"minimum": 1,
+						"maximum": 5
+					},
+					"body": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": [
+					"rating",
+					"body"
+				]
+			},
+			"GetStoreResponse": {
+				"type": "object",
+				"properties": {
+					"store": {
+						"$ref": "#/components/schemas/StoreDetail"
+					},
+					"viewerContext": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/StoreViewerContext"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"store",
+					"viewerContext"
+				]
+			},
+			"StoreDetail": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Store"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"products": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/Product"
+								}
+							},
+							"categories": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/StoreProductCategory"
+								}
+							},
+							"followerCount": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"products",
+							"categories",
+							"followerCount"
+						]
+					}
+				]
+			},
+			"StoreViewerContext": {
+				"type": "object",
+				"properties": {
+					"isFollowing": {
+						"type": "boolean"
+					},
+					"cart": {
+						"anyOf": [
+							{
+								"allOf": [
+									{
+										"$ref": "#/components/schemas/Cart"
+									},
+									{
+										"type": "object",
+										"properties": {
+											"products": {
+												"type": "array",
+												"items": {
+													"$ref": "#/components/schemas/CartProduct"
+												}
+											}
+										},
+										"required": [
+											"products"
+										]
+									}
+								]
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"isFollowing",
+					"cart"
+				]
+			},
+			"Cart": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"userId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"storeId": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": [
+					"id",
+					"userId",
+					"storeId",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"UpdateStoreBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"website": {
+						"type": "string"
+					},
+					"twitter": {
+						"type": "string"
+					},
+					"instagram": {
+						"type": "string"
+					},
+					"whatsapp": {
+						"type": "string"
+					},
+					"unlisted": {
+						"type": "boolean"
+					},
+					"imageUrl": {
+						"type": "string"
+					},
+					"imagePublicId": {
+						"type": "string"
+					}
+				}
+			},
+			"StoreOrder": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Order"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"user": {
+								"$ref": "#/components/schemas/PublicUser"
+							}
+						},
+						"required": [
+							"user"
+						]
+					}
+				]
+			},
+			"Order": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"serialNumber": {
+						"type": "integer"
+					},
+					"userId": {
+						"type": "string"
+					},
+					"storeId": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"Pending",
+							"ReadyForPickup",
+							"Cancelled",
+							"Completed",
+							"PaymentPending"
+						]
+					},
+					"transactionFee": {
+						"type": "integer"
+					},
+					"serviceFee": {
+						"type": "integer"
+					},
+					"total": {
+						"type": "integer"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": [
+					"id",
+					"serialNumber",
+					"userId",
+					"storeId",
+					"status",
+					"transactionFee",
+					"serviceFee",
+					"total",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"OrderDetail": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/UserOrder"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"user": {
+								"$ref": "#/components/schemas/PublicUser"
+							}
+						},
+						"required": [
+							"user"
+						]
+					}
+				]
+			},
+			"StoreWithAddresses": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Store"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"addresses": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/Address"
+								}
+							}
+						},
+						"required": [
+							"addresses"
+						]
+					}
+				]
+			},
+			"Address": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"line1": {
+						"type": "string"
+					},
+					"line2": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"city": {
+						"type": "string"
+					},
+					"state": {
+						"type": "string"
+					},
+					"country": {
+						"type": "string"
+					},
+					"postcode": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"latitude": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"longitude": {
+						"type": [
+							"number",
+							"null"
+						]
+					},
+					"userId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"storeId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"line1",
+					"line2",
+					"city",
+					"state",
+					"country",
+					"postcode",
+					"latitude",
+					"longitude",
+					"userId",
+					"storeId",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"OrderItem": {
+				"type": "object",
+				"properties": {
+					"orderId": {
+						"type": "string"
+					},
+					"productId": {
+						"type": "string"
+					},
+					"unitPrice": {
+						"type": "integer"
+					},
+					"quantity": {
+						"type": "integer"
+					},
+					"product": {
+						"$ref": "#/components/schemas/Product"
+					}
+				},
+				"required": [
+					"orderId",
+					"productId",
+					"unitPrice",
+					"quantity",
+					"product"
+				]
+			},
+			"UserOrder": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Order"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"store": {
+								"$ref": "#/components/schemas/StoreWithAddresses"
+							},
+							"products": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/OrderItem"
+								}
+							}
+						},
+						"required": [
+							"store",
+							"products"
+						]
+					}
+				]
+			},
+			"StoreManagerWithUser": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/StoreManager"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"manager": {
+								"$ref": "#/components/schemas/PublicUser"
+							}
+						},
+						"required": [
+							"manager"
+						]
+					}
+				]
+			},
+			"StoreManager": {
+				"type": "object",
+				"properties": {
+					"storeId": {
+						"type": "string"
+					},
+					"managerId": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": [
+					"storeId",
+					"managerId",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"StoreCustomer": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"orders": {
+						"type": "array",
+						"items": {
+							"allOf": [
+								{
+									"$ref": "#/components/schemas/Order"
+								},
+								{
+									"type": "object",
+									"properties": {
+										"products": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/OrderItem"
+											}
+										}
+									},
+									"required": [
+										"products"
+									]
+								}
+							]
+						}
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"orders"
+				]
+			},
+			"CreateProductBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"minLength": 1
+					},
+					"unitPrice": {
+						"type": "number",
+						"minimum": 0
+					},
+					"quantity": {
+						"type": "number",
+						"minimum": 0
+					}
+				},
+				"required": [
+					"name",
+					"description",
+					"unitPrice",
+					"quantity"
+				]
+			},
+			"UpdateProductBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"minLength": 1
+					},
+					"unitPrice": {
+						"type": "number",
+						"minimum": 0
+					},
+					"quantity": {
+						"type": "number",
+						"minimum": 0
+					},
+					"images": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"publicId": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"path",
+								"publicId"
+							]
+						}
+					}
+				}
+			},
+			"UpdateProductCategoriesBody": {
+				"type": "object",
+				"properties": {
+					"add": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"remove": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"add",
+					"remove"
+				]
+			},
+			"UpdateOrderBody": {
+				"type": "object",
+				"properties": {
+					"status": {
+						"type": "string",
+						"enum": [
+							"Pending",
+							"ReadyForPickup",
+							"Cancelled",
+							"Completed",
+							"PaymentPending"
+						]
+					}
+				},
+				"required": [
+					"status"
+				]
+			},
+			"StoreBalance": {
+				"type": "object",
+				"properties": {
+					"realizedRevenue": {
+						"type": "integer"
+					},
+					"unrealizedRevenue": {
+						"type": "integer"
+					},
+					"paidOut": {
+						"type": "integer"
+					},
+					"pendingPayouts": {
+						"type": "integer"
+					},
+					"available": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"realizedRevenue",
+					"unrealizedRevenue",
+					"paidOut",
+					"pendingPayouts",
+					"available"
+				]
+			},
+			"Transaction": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"storeId": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string",
+						"enum": [
+							"Revenue",
+							"Payout",
+							"SubscriptionFee",
+							"Adjustment",
+							"Refund"
+						]
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"Processing",
+							"Success",
+							"Failure"
+						]
+					},
+					"amount": {
+						"type": "integer"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"orderId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"payoutId": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"balanceAfter": {
+						"type": "integer"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": [
+					"id",
+					"storeId",
+					"type",
+					"status",
+					"amount",
+					"description",
+					"orderId",
+					"payoutId",
+					"balanceAfter",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"CreatePayoutBody": {
+				"type": "object",
+				"properties": {
+					"amount": {
+						"type": "number",
+						"minimum": 0
+					},
+					"payoutAccountId": {
+						"type": "string",
+						"format": "uuid"
+					}
+				},
+				"required": [
+					"amount"
+				]
+			},
+			"PayoutAccount": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"accountNumber": {
+						"type": "string"
+					},
+					"accountName": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"bankCode": {
+						"type": "string"
+					},
+					"bankName": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"label": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"isDefault": {
+						"type": "boolean"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": [
+					"id",
+					"accountNumber",
+					"accountName",
+					"bankCode",
+					"bankName",
+					"label",
+					"isDefault",
+					"createdAt"
+				]
+			},
+			"CreatePayoutAccountBody": {
+				"type": "object",
+				"properties": {
+					"bankAccountNumber": {
+						"type": "string",
+						"minLength": 1
+					},
+					"bankCode": {
+						"type": "string",
+						"minLength": 1
+					},
+					"label": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 64
+					},
+					"replaceExisting": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"bankAccountNumber",
+					"bankCode"
+				]
+			},
+			"VerifyBankAccountResponse": {
+				"type": "object",
+				"properties": {
+					"accountNumber": {
+						"type": "string"
+					},
+					"accountName": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"accountNumber",
+					"accountName"
+				]
+			},
+			"VerifyBankAccountBody": {
+				"type": "object",
+				"properties": {
+					"bankAccountNumber": {
+						"type": "string"
+					},
+					"bankCode": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"bankAccountNumber",
+					"bankCode"
+				]
+			},
+			"StoreTransaction": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Transaction"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"order": {
+								"anyOf": [
+									{
+										"$ref": "#/components/schemas/Order"
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"required": [
+							"order"
+						]
+					}
+				]
+			},
+			"TransactionDetail": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/StoreTransaction"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"store": {
+								"$ref": "#/components/schemas/Store"
+							}
+						},
+						"required": [
+							"store"
+						]
+					}
+				]
+			},
+			"CategoryBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"UpdateCategoryBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"AddressBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"line1": {
+						"type": "string"
+					},
+					"line2": {
+						"type": "string"
+					},
+					"city": {
+						"type": "string"
+					},
+					"state": {
+						"type": "string"
+					},
+					"country": {
+						"type": "string"
+					},
+					"postcode": {
+						"type": "string"
+					},
+					"latitude": {
+						"type": "number"
+					},
+					"longitude": {
+						"type": "number"
+					}
+				},
+				"required": [
+					"name",
+					"line1",
+					"city",
+					"state",
+					"country"
+				]
+			},
+			"CreateStoreBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string"
+					},
+					"website": {
+						"type": "string"
+					},
+					"twitter": {
+						"type": "string"
+					},
+					"instagram": {
+						"type": "string"
+					},
+					"whatsapp": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name",
+					"description"
+				]
+			},
+			"StoreFollower": {
+				"type": "object",
+				"properties": {
+					"storeId": {
+						"type": "string"
+					},
+					"followerId": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": [
+					"storeId",
+					"followerId",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"UpdateCurrentUserBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"email": {
+						"type": "string",
+						"format": "email"
+					}
+				},
+				"required": [
+					"name",
+					"email"
+				]
+			},
+			"Credit": {
+				"type": "object",
+				"properties": {
+					"balance": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"balance"
+				]
+			},
+			"UserCart": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Cart"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"products": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/CartItem"
+								}
+							},
+							"store": {
+								"$ref": "#/components/schemas/Store"
+							}
+						},
+						"required": [
+							"products",
+							"store"
+						]
+					}
+				]
+			},
+			"CartItem": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/CartProduct"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"product": {
+								"$ref": "#/components/schemas/Product"
+							}
+						},
+						"required": [
+							"product"
+						]
+					}
+				]
+			},
+			"GetCartResponse": {
+				"type": "object",
+				"properties": {
+					"cart": {
+						"$ref": "#/components/schemas/CartDetail"
+					},
+					"viewerContext": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"cards": {
+										"type": "array",
+										"items": {
+											"$ref": "#/components/schemas/Card"
+										}
+									}
+								},
+								"required": [
+									"cards"
+								]
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"cart",
+					"viewerContext"
+				]
+			},
+			"CartDetail": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Cart"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"products": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/CartItem"
+								}
+							},
+							"store": {
+								"$ref": "#/components/schemas/StoreWithAddresses"
+							},
+							"total": {
+								"type": "integer"
+							},
+							"fees": {
+								"type": "object",
+								"properties": {
+									"transaction": {
+										"type": "integer"
+									},
+									"service": {
+										"type": "integer"
+									},
+									"total": {
+										"type": "integer"
+									}
+								},
+								"required": [
+									"transaction",
+									"service",
+									"total"
+								]
+							}
+						},
+						"required": [
+							"products",
+							"store",
+							"total",
+							"fees"
+						]
+					}
+				]
+			},
+			"Card": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"userId": {
+						"type": "string"
+					},
+					"email": {
+						"type": "string"
+					},
+					"cardType": {
+						"type": "string"
+					},
+					"last4": {
+						"type": "string"
+					},
+					"expMonth": {
+						"type": "string"
+					},
+					"expYear": {
+						"type": "string"
+					},
+					"bank": {
+						"type": "string"
+					},
+					"countryCode": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": [
+					"id",
+					"userId",
+					"email",
+					"cardType",
+					"last4",
+					"expMonth",
+					"expYear",
+					"bank",
+					"countryCode",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"CreateOrderResponse": {
+				"type": "object",
+				"properties": {
+					"order": {
+						"$ref": "#/components/schemas/Order"
+					},
+					"cardAuthorizationData": {
+						"$ref": "#/components/schemas/CardAuthorization"
+					}
+				},
+				"required": [
+					"order"
+				]
+			},
+			"CardAuthorization": {
+				"type": "object",
+				"properties": {
+					"authorization_url": {
+						"type": "string"
+					},
+					"access_code": {
+						"type": "string"
+					},
+					"reference": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"authorization_url",
+					"access_code",
+					"reference"
+				]
+			},
+			"CreateOrderBody": {
+				"type": "object",
+				"properties": {
+					"cartId": {
+						"type": "string"
+					},
+					"cardId": {
+						"type": [
+							"string",
+							"null"
+						]
+					}
+				},
+				"required": [
+					"cartId"
+				]
+			},
+			"AuthorizeCardBody": {
+				"type": "object",
+				"properties": {
+					"orderId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"orderId"
+				]
+			},
+			"WatchlistItem": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/WatchlistProduct"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"product": {
+								"$ref": "#/components/schemas/FeaturedProduct"
+							}
+						},
+						"required": [
+							"product"
+						]
+					}
+				]
+			},
+			"FeaturedProduct": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Product"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"store": {
+								"$ref": "#/components/schemas/Store"
+							}
+						},
+						"required": [
+							"store"
+						]
+					}
+				]
+			},
+			"WatchlistProduct": {
+				"type": "object",
+				"properties": {
+					"userId": {
+						"type": "string"
+					},
+					"productId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"userId",
+					"productId"
+				]
+			},
+			"AddToWatchlistBody": {
+				"type": "object",
+				"properties": {
+					"productId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"productId"
+				]
+			},
+			"UserPushToken": {
+				"type": "object",
+				"properties": {
+					"userId": {
+						"type": "string"
+					},
+					"token": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string",
+						"enum": [
+							"Shopper",
+							"Merchant"
+						]
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					}
+				},
+				"required": [
+					"userId",
+					"token",
+					"type",
+					"createdAt",
+					"updatedAt"
+				]
+			},
+			"SavePushTokenBody": {
+				"type": "object",
+				"properties": {
+					"token": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string",
+						"enum": [
+							"Shopper",
+							"Merchant"
+						]
+					}
+				},
+				"required": [
+					"token",
+					"type"
+				]
+			},
+			"DeletePushTokenBody": {
+				"type": "object",
+				"properties": {
+					"type": {
+						"type": "string",
+						"enum": [
+							"Shopper",
+							"Merchant"
+						]
+					}
+				},
+				"required": [
+					"type"
+				]
+			},
+			"Session": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"userAgent": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"ipAddress": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"lastActiveAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"revoked": {
+						"type": "boolean"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"userId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"userAgent",
+					"ipAddress",
+					"lastActiveAt",
+					"revoked",
+					"createdAt",
+					"userId"
+				]
+			},
+			"AddToCartBody": {
+				"type": "object",
+				"properties": {
+					"storeId": {
+						"type": "string"
+					},
+					"productId": {
+						"type": "string"
+					},
+					"quantity": {
+						"type": "number",
+						"minimum": 1
+					},
+					"cartId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"storeId",
+					"productId",
+					"quantity"
+				]
+			},
+			"UpdateCartProductBody": {
+				"type": "object",
+				"properties": {
+					"quantity": {
+						"type": "number",
+						"minimum": 0
+					}
+				},
+				"required": [
+					"quantity"
+				]
+			},
+			"AdminLoginBody": {
+				"type": "object",
+				"properties": {
+					"email": {
+						"type": "string",
+						"format": "email"
+					},
+					"password": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"email",
+					"password"
+				]
+			},
+			"AdminSession": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"userAgent": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"ipAddress": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"lastActiveAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"revoked": {
+						"type": "boolean"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"adminId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"userAgent",
+					"ipAddress",
+					"lastActiveAt",
+					"revoked",
+					"createdAt",
+					"adminId"
+				]
+			},
+			"AdminOverview": {
+				"type": "object",
+				"properties": {
+					"totalStores": {
+						"type": "integer"
+					},
+					"totalOrders": {
+						"type": "integer"
+					},
+					"totalProducts": {
+						"type": "integer"
+					},
+					"totalUsers": {
+						"type": "integer"
+					},
+					"totalRevenue": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"totalStores",
+					"totalOrders",
+					"totalProducts",
+					"totalUsers",
+					"totalRevenue"
+				]
+			},
+			"BulkActionResponse": {
+				"type": "object",
+				"properties": {
+					"count": {
+						"type": "integer"
+					}
+				},
+				"required": [
+					"count"
+				]
+			},
+			"BulkUserUpdateBody": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"format": "uuid"
+						},
+						"minItems": 1
+					},
+					"field": {
+						"type": "string",
+						"enum": [
+							"suspended"
+						]
+					},
+					"value": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"ids",
+					"field",
+					"value"
+				]
+			},
+			"BulkIdsBody": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"format": "uuid"
+						},
+						"minItems": 1
+					}
+				},
+				"required": [
+					"ids"
+				]
+			},
+			"BulkOrderUpdateBody": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"format": "uuid"
+						},
+						"minItems": 1
+					},
+					"field": {
+						"type": "string",
+						"enum": [
+							"status"
+						]
+					},
+					"value": {
+						"type": "string",
+						"enum": [
+							"Pending",
+							"Completed",
+							"Cancelled",
+							"PaymentPending"
+						]
+					}
+				},
+				"required": [
+					"ids",
+					"field",
+					"value"
+				]
+			},
+			"BulkProductUpdateBody": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"format": "uuid"
+						},
+						"minItems": 1
+					},
+					"field": {
+						"type": "string",
+						"enum": [
+							"status"
+						]
+					},
+					"value": {
+						"type": "string",
+						"enum": [
+							"Active",
+							"Draft"
+						]
+					}
+				},
+				"required": [
+					"ids",
+					"field",
+					"value"
+				]
+			},
+			"BulkStoreUpdateBody": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"format": "uuid"
+						},
+						"minItems": 1
+					},
+					"field": {
+						"type": "string",
+						"enum": [
+							"unlisted"
+						]
+					},
+					"value": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"ids",
+					"field",
+					"value"
+				]
+			},
+			"AdminStore": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"website": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"twitter": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"instagram": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"whatsapp": {
+						"type": [
+							"string",
+							"null"
+						]
+					},
+					"unlisted": {
+						"type": "boolean"
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"unrealizedRevenue": {
+						"type": "integer"
+					},
+					"realizedRevenue": {
+						"type": "integer"
+					},
+					"paidOut": {
+						"type": "integer"
+					},
+					"pendingPayouts": {
+						"type": "integer"
+					},
+					"orderCount": {
+						"type": "integer"
+					},
+					"image": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/AdminImage"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"description",
+					"website",
+					"twitter",
+					"instagram",
+					"whatsapp",
+					"unlisted",
+					"createdAt",
+					"updatedAt",
+					"unrealizedRevenue",
+					"realizedRevenue",
+					"paidOut",
+					"pendingPayouts",
+					"orderCount",
+					"image"
+				]
+			},
+			"AdminImage": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Image"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"publicId": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"publicId"
+						]
+					}
+				]
+			},
+			"AdminCreateStoreBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"AdminStoreManager": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/StoreManager"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"manager": {
+								"$ref": "#/components/schemas/User"
+							}
+						},
+						"required": [
+							"manager"
+						]
+					}
+				]
+			},
+			"User": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/CurrentUser"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"suspended": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"suspended"
+						]
+					}
+				]
+			},
+			"AdminStoreOrder": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Order"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"user": {
+								"$ref": "#/components/schemas/User"
+							}
+						},
+						"required": [
+							"user"
+						]
+					}
+				]
+			},
+			"AdminProduct": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"unitPrice": {
+						"type": "integer"
+					},
+					"quantity": {
+						"type": "integer"
+					},
+					"storeId": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"Active",
+							"Draft",
+							"Archived"
+						]
+					},
+					"createdAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"updatedAt": {
+						"type": "string",
+						"format": "date-time"
+					},
+					"images": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/AdminImage"
+						}
+					}
+				},
+				"required": [
+					"id",
+					"name",
+					"description",
+					"unitPrice",
+					"quantity",
+					"storeId",
+					"status",
+					"createdAt",
+					"updatedAt",
+					"images"
+				]
+			},
+			"AdminGetStoreResponse": {
+				"type": "object",
+				"properties": {
+					"store": {
+						"$ref": "#/components/schemas/AdminStoreDetail"
+					},
+					"viewerContext": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/StoreViewerContext"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"store",
+					"viewerContext"
+				]
+			},
+			"AdminStoreDetail": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/AdminStore"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"products": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/AdminProduct"
+								}
+							},
+							"categories": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/StoreProductCategory"
+								}
+							},
+							"followerCount": {
+								"type": "integer"
+							}
+						},
+						"required": [
+							"products",
+							"categories",
+							"followerCount"
+						]
+					}
+				]
+			},
+			"AdminUpdateStoreBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"website": {
+						"type": "string"
+					},
+					"twitter": {
+						"type": "string"
+					},
+					"instagram": {
+						"type": "string"
+					},
+					"whatsapp": {
+						"type": "string"
+					},
+					"unlisted": {
+						"type": "boolean"
+					},
+					"imageUrl": {
+						"type": "string"
+					},
+					"imagePublicId": {
+						"type": "string"
+					}
+				}
+			},
+			"AdminListedProduct": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/AdminProduct"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"categories": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/ProductCategory"
+								}
+							},
+							"store": {
+								"$ref": "#/components/schemas/AdminStore"
+							}
+						},
+						"required": [
+							"categories",
+							"store"
+						]
+					}
+				]
+			},
+			"AdminCreateProductBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"minLength": 1
+					},
+					"unitPrice": {
+						"type": "number",
+						"minimum": 0
+					},
+					"quantity": {
+						"type": "number",
+						"minimum": 0
+					},
+					"storeId": {
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"required": [
+					"name",
+					"description",
+					"unitPrice",
+					"quantity",
+					"storeId"
+				]
+			},
+			"AdminGetProductResponse": {
+				"type": "object",
+				"properties": {
+					"product": {
+						"$ref": "#/components/schemas/AdminProductDetail"
+					},
+					"viewerContext": {
+						"anyOf": [
+							{
+								"$ref": "#/components/schemas/ProductViewerContext"
+							},
+							{
+								"type": "null"
+							}
+						]
+					}
+				},
+				"required": [
+					"product",
+					"viewerContext"
+				]
+			},
+			"AdminProductDetail": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/AdminProduct"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"categories": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/ProductCategory"
+								}
+							},
+							"store": {
+								"$ref": "#/components/schemas/AdminStore"
+							},
+							"reviews": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/ProductReview"
+								}
+							}
+						},
+						"required": [
+							"categories",
+							"store",
+							"reviews"
+						]
+					}
+				]
+			},
+			"AdminUpdateProductBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1
+					},
+					"description": {
+						"type": "string",
+						"minLength": 1
+					},
+					"unitPrice": {
+						"type": "number",
+						"minimum": 0
+					},
+					"quantity": {
+						"type": "number",
+						"minimum": 0
+					},
+					"images": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"path": {
+									"type": "string"
+								},
+								"publicId": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"path",
+								"publicId"
+							]
+						}
+					}
+				}
+			},
+			"ManagedStore": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/StoreManager"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"store": {
+								"$ref": "#/components/schemas/AdminStore"
+							}
+						},
+						"required": [
+							"store"
+						]
+					}
+				]
+			},
+			"AdminUpdateUserBody": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"email": {
+						"type": "string",
+						"format": "email"
+					}
+				}
+			},
+			"UpdateTransactionBody": {
+				"type": "object",
+				"properties": {
+					"status": {
+						"type": "string",
+						"enum": [
+							"Processing",
+							"Success",
+							"Failure"
+						]
+					}
+				},
+				"required": [
+					"status"
+				]
+			},
+			"AdminWithdrawCreditBody": {
+				"type": "object",
+				"properties": {
+					"amount": {
+						"type": "integer",
+						"exclusiveMinimum": 0
+					},
+					"reference": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 200
+					}
+				},
+				"required": [
+					"amount",
+					"reference"
+				]
+			},
+			"AdminOrder": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Order"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"store": {
+								"$ref": "#/components/schemas/AdminStore"
+							},
+							"user": {
+								"$ref": "#/components/schemas/User"
+							}
+						},
+						"required": [
+							"store",
+							"user"
+						]
+					}
+				]
+			},
+			"AdminOrderDetail": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Order"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"store": {
+								"allOf": [
+									{
+										"$ref": "#/components/schemas/AdminStore"
+									},
+									{
+										"type": "object",
+										"properties": {
+											"addresses": {
+												"type": "array",
+												"items": {
+													"$ref": "#/components/schemas/Address"
+												}
+											}
+										},
+										"required": [
+											"addresses"
+										]
+									}
+								]
+							},
+							"products": {
+								"type": "array",
+								"items": {
+									"type": "object",
+									"properties": {
+										"orderId": {
+											"type": "string"
+										},
+										"productId": {
+											"type": "string"
+										},
+										"unitPrice": {
+											"type": "integer"
+										},
+										"quantity": {
+											"type": "integer"
+										},
+										"product": {
+											"$ref": "#/components/schemas/AdminProduct"
+										}
+									},
+									"required": [
+										"orderId",
+										"productId",
+										"unitPrice",
+										"quantity",
+										"product"
+									]
+								}
+							},
+							"user": {
+								"$ref": "#/components/schemas/User"
+							}
+						},
+						"required": [
+							"store",
+							"products",
+							"user"
+						]
+					}
+				]
+			},
+			"AdminUpdateOrderBody": {
+				"type": "object",
+				"properties": {
+					"status": {
+						"type": "string",
+						"enum": [
+							"Pending",
+							"ReadyForPickup",
+							"Cancelled",
+							"Completed",
+							"PaymentPending"
+						]
+					}
+				},
+				"required": [
+					"status"
+				]
+			},
+			"UploadedImage": {
+				"type": "object",
+				"properties": {
+					"url": {
+						"type": "string"
+					},
+					"publicId": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"url",
+					"publicId"
+				]
+			},
+			"LandingHighlightsResponse": {
+				"type": "object",
+				"properties": {
+					"trendingStores": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Store"
+						}
+					},
+					"featuredProducts": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/FeaturedProduct"
+						}
+					}
+				},
+				"required": [
+					"trendingStores",
+					"featuredProducts"
+				]
+			}
+		},
+		"parameters": {}
+	},
+	"paths": {
+		"/auth/register": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RegisterBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"user": {
+											"$ref": "#/components/schemas/CurrentUser"
+										}
+									},
+									"required": [
+										"user"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/auth/login": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/LoginBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "A code was sent",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Message"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/auth/verify-code": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/VerifyCodeBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "A new session",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SignInResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/auth/anonymous": {
+			"post": {
+				"responses": {
+					"201": {
+						"description": "A session for a new guest",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SignInResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/auth/apple": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AppleSignInBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "A new session",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SignInResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/auth/refresh": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RefreshSessionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Rotated tokens",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/SessionTokens"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/auth/switch-store": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SwitchStoreBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "An access token for the store",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"accessToken": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"accessToken"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/auth/logout": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/LogoutBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The session was revoked",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Message"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/products/{id}": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GetProductResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/products/{id}/reviews": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A product's reviews",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"reviews": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/ProductReview"
+											}
+										}
+									},
+									"required": [
+										"reviews"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateReviewBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The new review",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"review": {
+											"$ref": "#/components/schemas/ProductReview"
+										}
+									},
+									"required": [
+										"review"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/products/{id}/related": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Products like this one",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"products": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Product"
+											}
+										}
+									},
+									"required": [
+										"products"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The active store",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GetStoreResponse"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateStoreBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated store",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"store": {
+											"$ref": "#/components/schemas/Store"
+										}
+									},
+									"required": [
+										"store"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/products": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The store's products",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"products": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Product"
+											}
+										}
+									},
+									"required": [
+										"products"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateProductBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The new product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"product": {
+											"$ref": "#/components/schemas/Product"
+										}
+									},
+									"required": [
+										"product"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/products/{id}": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GetProductResponse"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				}
+			},
+			"put": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateProductBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"product": {
+											"$ref": "#/components/schemas/Product"
+										}
+									},
+									"required": [
+										"product"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/products/{id}/reviews": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A product's reviews",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"reviews": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/ProductReview"
+											}
+										}
+									},
+									"required": [
+										"reviews"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/overview": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "What needs attention",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"lowStockProducts": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/CategorizedProduct"
+											}
+										}
+									},
+									"required": [
+										"lowStockProducts"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/orders": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The store's orders",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"orders": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/StoreOrder"
+											}
+										}
+									},
+									"required": [
+										"orders"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/orders/{id}": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "An order",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"order": {
+											"$ref": "#/components/schemas/OrderDetail"
+										}
+									},
+									"required": [
+										"order"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateOrderBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated order",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"order": {
+											"$ref": "#/components/schemas/OrderDetail"
+										}
+									},
+									"required": [
+										"order"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/managers": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The store's managers",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"managers": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/StoreManagerWithUser"
+											}
+										}
+									},
+									"required": [
+										"managers"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/customers/{id}": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A customer and their orders here",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"user": {
+											"$ref": "#/components/schemas/StoreCustomer"
+										}
+									},
+									"required": [
+										"user"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/products/{id}/categories": {
+			"put": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateProductCategoriesBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The recategorised product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"product": {
+											"$ref": "#/components/schemas/CategorizedProduct"
+										}
+									},
+									"required": [
+										"product"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/balance": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The store's balance",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"balance": {
+											"$ref": "#/components/schemas/StoreBalance"
+										}
+									},
+									"required": [
+										"balance"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/payouts": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreatePayoutBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The requested payout",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"transaction": {
+											"$ref": "#/components/schemas/Transaction"
+										}
+									},
+									"required": [
+										"transaction"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/payout-accounts": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The store's payout accounts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"payoutAccounts": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/PayoutAccount"
+											}
+										}
+									},
+									"required": [
+										"payoutAccounts"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreatePayoutAccountBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new payout account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"payoutAccount": {
+											"$ref": "#/components/schemas/PayoutAccount"
+										}
+									},
+									"required": [
+										"payoutAccount"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/payout-accounts/{id}/default": {
+			"post": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The new default payout account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"payoutAccount": {
+											"$ref": "#/components/schemas/PayoutAccount"
+										}
+									},
+									"required": [
+										"payoutAccount"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/payout-accounts/{id}": {
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The removed payout account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"id"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/verify-bank-account": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/VerifyBankAccountBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The name on the account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VerifyBankAccountResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/transactions": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The store's transactions",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"transactions": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/StoreTransaction"
+											}
+										}
+									},
+									"required": [
+										"transactions"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/transactions/{id}": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A transaction",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"transaction": {
+											"$ref": "#/components/schemas/TransactionDetail"
+										}
+									},
+									"required": [
+										"transaction"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/categories": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The store's categories",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"categories": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/StoreProductCategory"
+											}
+										}
+									},
+									"required": [
+										"categories"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CategoryBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new category",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"category": {
+											"$ref": "#/components/schemas/StoreProductCategory"
+										}
+									},
+									"required": [
+										"category"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/categories/{id}": {
+			"put": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateCategoryBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated category",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"category": {
+											"$ref": "#/components/schemas/StoreProductCategory"
+										}
+									},
+									"required": [
+										"category"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				}
+			}
+		},
+		"/stores/current/addresses": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The store's addresses",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"addresses": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Address"
+											}
+										}
+									},
+									"required": [
+										"addresses"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddressBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new address",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"address": {
+											"$ref": "#/components/schemas/Address"
+										}
+									},
+									"required": [
+										"address"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/current/addresses/{id}": {
+			"put": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddressBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated address",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"address": {
+											"$ref": "#/components/schemas/Address"
+										}
+									},
+									"required": [
+										"address"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				}
+			}
+		},
+		"/stores": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateStoreBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new store",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"store": {
+											"$ref": "#/components/schemas/Store"
+										},
+										"accessToken": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"store",
+										"accessToken"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/{id}": {
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				}
+			},
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A store with its listed products",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GetStoreResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/{id}/follow": {
+			"post": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The new follow",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"follower": {
+											"$ref": "#/components/schemas/StoreFollower"
+										}
+									},
+									"required": [
+										"follower"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/{id}/unfollow": {
+			"post": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The removed follow",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"follower": {
+											"$ref": "#/components/schemas/StoreFollower"
+										}
+									},
+									"required": [
+										"follower"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/stores/{id}/products": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A store's listed products",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"products": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Product"
+											}
+										}
+									},
+									"required": [
+										"products"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The signed-in user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"user": {
+											"$ref": "#/components/schemas/CurrentUser"
+										}
+									},
+									"required": [
+										"user"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateCurrentUserBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"user": {
+											"$ref": "#/components/schemas/CurrentUser"
+										}
+									},
+									"required": [
+										"user"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				}
+			}
+		},
+		"/users/current/credit": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "Store credit from refunds",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"credit": {
+											"$ref": "#/components/schemas/Credit"
+										}
+									},
+									"required": [
+										"credit"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/followed-stores": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "Stores the user follows",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"stores": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Store"
+											}
+										}
+									},
+									"required": [
+										"stores"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/managed-stores": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "Stores the user manages",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"stores": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Store"
+											}
+										}
+									},
+									"required": [
+										"stores"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/orders": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The user's orders",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"orders": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/UserOrder"
+											}
+										}
+									},
+									"required": [
+										"orders"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreateOrderBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The new order, and how to pay for it",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CreateOrderResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/carts": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The user's carts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"carts": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/UserCart"
+											}
+										}
+									},
+									"required": [
+										"carts"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/carts/{id}": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A cart and its fees",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GetCartResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/cards": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The user's saved cards",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"cards": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Card"
+											}
+										}
+									},
+									"required": [
+										"cards"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/delivery-addresses": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The user's addresses",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"addresses": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Address"
+											}
+										}
+									},
+									"required": [
+										"addresses"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddressBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new address",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"address": {
+											"$ref": "#/components/schemas/Address"
+										}
+									},
+									"required": [
+										"address"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/delivery-addresses/{id}": {
+			"put": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddressBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated address",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"address": {
+											"$ref": "#/components/schemas/Address"
+										}
+									},
+									"required": [
+										"address"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				}
+			}
+		},
+		"/users/current/orders/{id}": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "An order",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"order": {
+											"$ref": "#/components/schemas/OrderDetail"
+										}
+									},
+									"required": [
+										"order"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/orders/{id}/confirm-pickup": {
+			"post": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The collected order",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"order": {
+											"$ref": "#/components/schemas/OrderDetail"
+										}
+									},
+									"required": [
+										"order"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/cards/authorize": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AuthorizeCardBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Where to add the card",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CardAuthorization"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/cards/{cardId}": {
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "cardId",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				}
+			}
+		},
+		"/users/current/watchlist": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The user's watchlist",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"watchlist": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/WatchlistItem"
+											}
+										}
+									},
+									"required": [
+										"watchlist"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddToWatchlistBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The added product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"watchlistProduct": {
+											"$ref": "#/components/schemas/WatchlistProduct"
+										}
+									},
+									"required": [
+										"watchlistProduct"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/push-tokens": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The user's push tokens",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"pushTokens": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/UserPushToken"
+											}
+										}
+									},
+									"required": [
+										"pushTokens"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/SavePushTokenBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The saved push token",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"pushToken": {
+											"$ref": "#/components/schemas/UserPushToken"
+										}
+									},
+									"required": [
+										"pushToken"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/push-tokens/{token}": {
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "token",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/DeletePushTokenBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The removed push token",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"pushToken": {
+											"$ref": "#/components/schemas/UserPushToken"
+										}
+									},
+									"required": [
+										"pushToken"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/sessions": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The user's active sessions",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"sessions": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Session"
+											}
+										}
+									},
+									"required": [
+										"sessions"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"responses": {
+					"200": {
+						"description": "Every session was revoked",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Message"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/users/current/sessions/{id}": {
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The session was revoked",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Message"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/carts/{id}": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A cart and its fees",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/GetCartResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/carts/products": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AddToCartBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The added product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"cartProduct": {
+											"$ref": "#/components/schemas/CartProduct"
+										}
+									},
+									"required": [
+										"cartProduct"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/carts/{id}/products/{productId}": {
+			"put": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "productId",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateCartProductBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"cartProduct": {
+											"$ref": "#/components/schemas/CartProduct"
+										}
+									},
+									"required": [
+										"cartProduct"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "productId",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The removed product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"cartProduct": {
+											"$ref": "#/components/schemas/CartProduct"
+										}
+									},
+									"required": [
+										"cartProduct"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/login": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AdminLoginBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "A new admin session",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"accessToken": {
+											"type": "string"
+										},
+										"adminId": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"accessToken",
+										"adminId"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/refresh": {
+			"post": {
+				"responses": {
+					"200": {
+						"description": "A new access token",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"accessToken": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"accessToken"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/logout": {
+			"post": {
+				"responses": {
+					"200": {
+						"description": "The session was revoked",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Message"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/sessions": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "The admin's active sessions",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"sessions": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/AdminSession"
+											}
+										}
+									},
+									"required": [
+										"sessions"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/sessions/{id}": {
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The session was revoked",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Message"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/overview": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "Platform totals",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminOverview"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/users/bulk": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BulkUserUpdateBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "How many rows changed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BulkActionResponse"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BulkIdsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "How many rows changed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BulkActionResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/orders/bulk": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BulkOrderUpdateBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "How many rows changed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BulkActionResponse"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BulkIdsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "How many rows changed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BulkActionResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/products/bulk": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BulkProductUpdateBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "How many rows changed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BulkActionResponse"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BulkIdsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "How many rows changed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BulkActionResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/stores/bulk": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BulkStoreUpdateBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "How many rows changed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BulkActionResponse"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/BulkIdsBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "How many rows changed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/BulkActionResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/stores": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "Every store",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"stores": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/AdminStore"
+											}
+										}
+									},
+									"required": [
+										"stores"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AdminCreateStoreBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new store",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"store": {
+											"$ref": "#/components/schemas/AdminStore"
+										}
+									},
+									"required": [
+										"store"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/stores/{id}/managers": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A store's managers",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"managers": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/AdminStoreManager"
+											}
+										}
+									},
+									"required": [
+										"managers"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/stores/{id}/transactions": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A store's transactions",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"transactions": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/StoreTransaction"
+											}
+										}
+									},
+									"required": [
+										"transactions"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/stores/{id}/orders": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A store's orders",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"orders": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/AdminStoreOrder"
+											}
+										}
+									},
+									"required": [
+										"orders"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/stores/{id}/products": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A store's products",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"products": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/AdminProduct"
+											}
+										}
+									},
+									"required": [
+										"products"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/stores/{id}": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A store",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminGetStoreResponse"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AdminUpdateStoreBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated store",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"store": {
+											"$ref": "#/components/schemas/AdminStore"
+										}
+									},
+									"required": [
+										"store"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The store was deleted",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Message"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/stores/{id}/payout-accounts": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A store's payout accounts",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"payoutAccounts": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/PayoutAccount"
+											}
+										}
+									},
+									"required": [
+										"payoutAccounts"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CreatePayoutAccountBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The new payout account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"payoutAccount": {
+											"$ref": "#/components/schemas/PayoutAccount"
+										}
+									},
+									"required": [
+										"payoutAccount"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/stores/{id}/payout-accounts/{accountId}/default": {
+			"post": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "accountId",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The new default payout account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"payoutAccount": {
+											"$ref": "#/components/schemas/PayoutAccount"
+										}
+									},
+									"required": [
+										"payoutAccount"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/stores/{id}/payout-accounts/{accountId}": {
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "accountId",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "The removed payout account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"id": {
+											"type": "string"
+										}
+									},
+									"required": [
+										"id"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/verify-bank-account": {
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/VerifyBankAccountBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The name on the account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VerifyBankAccountResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/products": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "Every product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"products": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/AdminListedProduct"
+											}
+										}
+									},
+									"required": [
+										"products"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AdminCreateProductBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The new product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"product": {
+											"$ref": "#/components/schemas/AdminProduct"
+										}
+									},
+									"required": [
+										"product"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/products/{id}": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/AdminGetProductResponse"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AdminUpdateProductBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated product",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"product": {
+											"$ref": "#/components/schemas/AdminProduct"
+										}
+									},
+									"required": [
+										"product"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "No content"
+					}
+				}
+			}
+		},
+		"/admin/products/{id}/reviews": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A product's reviews",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"reviews": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/ProductReview"
+											}
+										}
+									},
+									"required": [
+										"reviews"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/users": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "Every user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"users": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/User"
+											}
+										}
+									},
+									"required": [
+										"users"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/users/{id}": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"user": {
+											"$ref": "#/components/schemas/User"
+										}
+									},
+									"required": [
+										"user"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AdminUpdateUserBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"user": {
+											"$ref": "#/components/schemas/User"
+										}
+									},
+									"required": [
+										"user"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/users/{id}/sessions": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A user's active sessions",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"sessions": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Session"
+											}
+										}
+									},
+									"required": [
+										"sessions"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/users/{id}/stores": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Stores a user manages",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"stores": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/ManagedStore"
+											}
+										}
+									},
+									"required": [
+										"stores"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/transactions/{id}": {
+			"patch": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/UpdateTransactionBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated payout",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"transaction": {
+											"$ref": "#/components/schemas/Transaction"
+										}
+									},
+									"required": [
+										"transaction"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/users/{id}/credit": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "A user's store credit",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"credit": {
+											"$ref": "#/components/schemas/Credit"
+										}
+									},
+									"required": [
+										"credit"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/users/{id}/credit-payouts": {
+			"post": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AdminWithdrawCreditBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "The remaining credit",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"credit": {
+											"$ref": "#/components/schemas/Credit"
+										}
+									},
+									"required": [
+										"credit"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/orders": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "Every order",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"orders": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/AdminOrder"
+											}
+										}
+									},
+									"required": [
+										"orders"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/admin/orders/{id}": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "An order",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"order": {
+											"$ref": "#/components/schemas/AdminOrderDetail"
+										}
+									},
+									"required": [
+										"order"
+									]
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AdminUpdateOrderBody"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "The updated order",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"order": {
+											"$ref": "#/components/schemas/AdminOrderDetail"
+										}
+									},
+									"required": [
+										"order"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/uploads/images": {
+			"post": {
+				"responses": {
+					"200": {
+						"description": "The stored images",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"images": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/UploadedImage"
+											}
+										}
+									},
+									"required": [
+										"images"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/search": {
+			"get": {
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1
+						},
+						"required": true,
+						"name": "query",
+						"in": "query"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Matching products and stores",
+						"content": {
+							"application/json": {
+								"schema": {
+									"type": "object",
+									"properties": {
+										"products": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Product"
+											}
+										},
+										"stores": {
+											"type": "array",
+											"items": {
+												"$ref": "#/components/schemas/Store"
+											}
+										}
+									},
+									"required": [
+										"products",
+										"stores"
+									]
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/landing/highlights": {
+			"get": {
+				"responses": {
+					"200": {
+						"description": "Stores and products to feature",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/LandingHighlightsResponse"
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	},
+	"webhooks": {}
+}

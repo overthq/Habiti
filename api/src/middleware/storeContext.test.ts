@@ -74,7 +74,22 @@ describe('store context for authenticated callers', () => {
 	});
 
 	test('a verified storeId claim still grants access', async () => {
-		const findMany = mock(async () => [{ id: 'o1', storeId: 'my-store' }]);
+		const now = new Date();
+		const findMany = mock(async () => [
+			{
+				id: 'o1',
+				serialNumber: 1,
+				userId: 'customer',
+				storeId: 'my-store',
+				status: 'Pending',
+				transactionFee: 0,
+				serviceFee: 0,
+				total: 1000,
+				createdAt: now,
+				updatedAt: now,
+				user: { id: 'customer', name: 'Customer' }
+			}
+		]);
 		const { app } = createTestApp({
 			prisma: createFakePrisma({ order: { findMany } })
 		});
