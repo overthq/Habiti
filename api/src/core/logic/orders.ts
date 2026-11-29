@@ -258,7 +258,7 @@ const updateOrderStatusImpl = async (
 	});
 
 	updateOrderHooks(c, {
-		customerName: c.var.auth.name,
+		storeName: updatedOrder.store.name,
 		pushToken: updatedOrder.user.pushTokens[0] ?? undefined,
 		orderId: updatedOrder.id,
 		userId: c.var.auth.id,
@@ -349,7 +349,7 @@ export const confirmPickup = async (c: Context<AppEnv>, orderId: string) => {
 	);
 
 	updateOrderHooks(c, {
-		customerName: c.var.auth.name,
+		storeName: updatedOrder.store.name,
 		pushToken: updatedOrder.user.pushTokens[0] ?? undefined,
 		orderId: updatedOrder.id,
 		userId: c.var.auth.id,
@@ -372,7 +372,7 @@ const NotificationTypeByOrderStatus = {
 } as const;
 
 interface UpdateOrderHooksArgs {
-	customerName: string;
+	storeName: string;
 	pushToken: UserPushToken | undefined;
 	orderId: string;
 	userId: string;
@@ -406,7 +406,7 @@ export const updateOrderHooks = (
 			type: NotificationTypeByOrderStatus[args.status],
 			data: {
 				orderId: args.orderId,
-				customerName: args.customerName
+				storeName: args.storeName
 			},
 			recipientTokens: [args.pushToken.token]
 		});

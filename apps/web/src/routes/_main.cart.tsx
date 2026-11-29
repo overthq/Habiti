@@ -32,9 +32,9 @@ const CartProductItem: React.FC<CartProductItemProps> = ({
 	return (
 		<li
 			aria-label={cartProduct.product.name}
-			className='flex items-center gap-2.5 p-2 not-last:border-b'
+			className='flex items-center gap-4 p-4'
 		>
-			<div className='size-13 bg-muted rounded flex items-center justify-center overflow-hidden'>
+			<div className='size-16 bg-muted rounded-lg overflow-hidden shrink-0'>
 				{cartProduct.product.images[0] && (
 					<img
 						src={cartProduct.product.images[0].path}
@@ -45,7 +45,7 @@ const CartProductItem: React.FC<CartProductItemProps> = ({
 				)}
 			</div>
 			<div className='flex-1 min-w-0'>
-				<p className='truncate'>{cartProduct.product.name}</p>
+				<p className='font-medium truncate'>{cartProduct.product.name}</p>
 				<p
 					className={cn(
 						'text-sm text-muted-foreground',
@@ -164,9 +164,9 @@ const CartItem: React.FC<CartItemProps> = ({ cart: initialCart }) => {
 	return (
 		<section
 			aria-label={initialCart.store.name}
-			className='border rounded-lg overflow-hidden'
+			className='rounded-xl border bg-card overflow-hidden'
 		>
-			<div className='flex items-center gap-3 p-4 bg-muted/50 border-b'>
+			<div className='flex items-center gap-3 p-4 border-b'>
 				<Link
 					to='/store/$id'
 					params={{ id: initialCart.storeId }}
@@ -207,7 +207,7 @@ const CartItem: React.FC<CartItemProps> = ({ cart: initialCart }) => {
 				</Button>
 			</div>
 
-			<ul>
+			<ul className='divide-y'>
 				{visibleProducts.map(cartProduct => (
 					<CartProductItem
 						key={`${cartProduct.cartId}-${cartProduct.productId}`}
@@ -221,9 +221,9 @@ const CartItem: React.FC<CartItemProps> = ({ cart: initialCart }) => {
 				))}
 			</ul>
 
-			<div className='p-4 bg-muted/30 border-t flex justify-between items-center'>
+			<div className='p-4 border-t flex justify-between items-center'>
 				<p className='text-muted-foreground'>Subtotal</p>
-				<p className='font-medium text-lg'>{formatNaira(localSubtotal)}</p>
+				<p className='font-medium'>{formatNaira(localSubtotal)}</p>
 			</div>
 		</section>
 	);
@@ -235,17 +235,13 @@ function CartPage() {
 	const carts = data?.carts;
 
 	if (isCartLoading) {
-		return (
-			<div className='flex items-center justify-center min-h-[60vh]'>
-				<div className='animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary'></div>
-			</div>
-		);
+		return <div />;
 	}
 
 	if (cartError) {
 		return (
 			<div className='flex items-center justify-center min-h-[60vh]'>
-				<div className='text-red-500'>
+				<div className='text-destructive'>
 					Unable to load cart right now. Please try again.
 				</div>
 			</div>
@@ -254,7 +250,7 @@ function CartPage() {
 
 	if (!carts || carts.length === 0) {
 		return (
-			<div className='max-w-3xl mx-auto'>
+			<div>
 				<h1 className='text-2xl font-medium mb-4'>Cart</h1>
 				<div className='flex flex-col items-center justify-center min-h-[60vh] text-center'>
 					<h2 className='text-xl font-medium mb-2'>Your cart is empty</h2>
@@ -270,7 +266,7 @@ function CartPage() {
 	}
 
 	return (
-		<div className='max-w-3xl mx-auto'>
+		<div>
 			<div className='flex items-center justify-between mb-6'>
 				<div>
 					<h1 className='text-2xl font-medium'>Cart</h1>

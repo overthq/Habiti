@@ -17,7 +17,7 @@ interface StoreCategoriesProps {
 	onCategoryChange: (categoryId: string | null) => void;
 }
 
-const MAX_LINES = 2;
+const MAX_LINES = 1;
 
 const StoreCategories: React.FC<StoreCategoriesProps> = ({
 	categories,
@@ -96,20 +96,25 @@ const StoreCategories: React.FC<StoreCategoriesProps> = ({
 
 	const optionClassName = (selected: boolean) =>
 		cn(
+			PILL_CLASS_NAME,
 			'max-w-full truncate transition-colors cursor-pointer',
 			selected
-				? 'text-foreground'
-				: 'text-muted-foreground hover:text-foreground'
+				? 'border-foreground/15 bg-muted text-foreground'
+				: 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
 		);
 
 	return (
-		<div ref={containerRef} className='relative flex flex-wrap gap-x-4 gap-y-2'>
+		<div ref={containerRef} className='relative flex flex-wrap gap-2'>
 			<div aria-hidden className='invisible absolute size-0 overflow-hidden'>
-				<div ref={measureRef} className='flex w-max gap-x-4 whitespace-nowrap'>
+				<div ref={measureRef} className='flex w-max gap-2 whitespace-nowrap'>
 					{options.map(option => (
-						<span key={option.id ?? 'all'}>{option.name}</span>
+						<span key={option.id ?? 'all'} className={PILL_CLASS_NAME}>
+							{option.name}
+						</span>
 					))}
-					<MoreLabel />
+					<span className={PILL_CLASS_NAME}>
+						<MoreLabel />
+					</span>
 				</div>
 			</div>
 
@@ -154,6 +159,9 @@ const StoreCategories: React.FC<StoreCategoriesProps> = ({
 		</div>
 	);
 };
+
+export const PILL_CLASS_NAME =
+	'inline-flex h-9 items-center rounded-full border px-4 text-sm';
 
 const MoreLabel = () => (
 	<span className='inline-flex items-center gap-1'>

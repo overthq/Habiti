@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import React from 'react';
+import { ChevronRight } from 'lucide-react';
 import { formatNaira } from '@/utils/currency';
 
 import { Skeleton } from '@/components/ui/skeleton';
@@ -88,9 +89,9 @@ interface PickupOrderCardProps {
 const PickupOrderCard: React.FC<PickupOrderCardProps> = ({ order }) => {
 	return (
 		<Link className='block' to='/orders/$id' params={{ id: order.id }}>
-			<div className='p-4 rounded-lg border border-yellow-300 bg-yellow-50 space-y-2'>
+			<div className='p-4 rounded-xl border bg-card transition-colors hover:bg-accent'>
 				<div className='flex gap-4 items-center'>
-					<div className='size-14 rounded-full overflow-hidden bg-muted-foreground/20 shrink-0'>
+					<div className='size-14 rounded-full overflow-hidden bg-muted shrink-0'>
 						{order.store.image && (
 							<img
 								src={order.store.image?.path}
@@ -105,6 +106,7 @@ const PickupOrderCard: React.FC<PickupOrderCardProps> = ({ order }) => {
 							{formatNaira(order.total)}
 						</p>
 					</div>
+					<ChevronRight className='ml-auto size-5 shrink-0 text-muted-foreground' />
 				</div>
 			</div>
 		</Link>

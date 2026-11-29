@@ -90,7 +90,7 @@ test('asks a guest to sign in before checking out', async ({ page }) => {
 		.getByRole('region', { name: store.name })
 		.getByRole('link', { name: 'Checkout' })
 		.click();
-	await page.getByRole('button', { name: 'Place Order' }).click();
+	await page.getByRole('button', { name: 'Place order' }).click();
 
 	await expect(page.getByRole('dialog', { name: 'Log in' })).toBeVisible();
 });

@@ -27,14 +27,14 @@ test('buys the product the merchant just listed', async ({ page }) => {
 		.click();
 
 	const popupPromise = page.waitForEvent('popup');
-	await page.getByRole('button', { name: 'Place Order' }).click();
+	await page.getByRole('button', { name: 'Place order' }).click();
 	const popup = await popupPromise;
 	await popup.getByRole('button', { name: 'Pay' }).click();
 
 	await expect(page).toHaveURL(/\/orders\/[\w-]+$/, { timeout: 15_000 });
 	await expect(async () => {
 		await page.reload();
-		await expect(page.getByText('Payment Pending')).toHaveCount(0);
+		await expect(page.getByText('Payment pending')).toHaveCount(0);
 	}).toPass({ timeout: 15_000 });
 });
 
@@ -47,7 +47,7 @@ test('collects the order the merchant got ready', async ({ page }) => {
 	await page.getByRole('link', { name: new RegExp(journey.storeName) }).click();
 
 	await expect(page.getByText('Your order is ready for pickup.')).toBeVisible();
-	await page.getByRole('button', { name: 'Confirm Pickup' }).click();
+	await page.getByRole('button', { name: 'Confirm pickup' }).click();
 	await expect(async () => {
 		await page.reload();
 		await expect(page.getByText('Your order is ready for pickup.')).toHaveCount(

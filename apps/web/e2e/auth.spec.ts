@@ -4,11 +4,7 @@ test('signs up with a new account @mobile', async ({ page }) => {
 	const email = `new-${Date.now()}@e2e.habiti.test`;
 
 	await page.goto('/');
-	await page.getByRole('button', { name: 'Sign in' }).click();
-	await page
-		.getByRole('dialog', { name: 'Log in' })
-		.getByRole('button', { name: 'Sign up' })
-		.click();
+	await page.getByRole('button', { name: 'Sign up' }).click();
 
 	const signup = page.getByRole('dialog', { name: 'Sign up' });
 	await signup.getByLabel('Name').fill('Chiamaka Eze');

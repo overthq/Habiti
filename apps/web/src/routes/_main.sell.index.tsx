@@ -285,7 +285,7 @@ function SellPage() {
 	}
 
 	return (
-		<div className='max-w-xl mx-auto'>
+		<div className='max-w-xl'>
 			<div className='mb-6 space-y-1'>
 				<h1 className='text-2xl font-semibold'>Create your store</h1>
 				<p className='text-muted-foreground text-sm'>

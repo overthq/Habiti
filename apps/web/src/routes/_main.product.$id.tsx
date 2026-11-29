@@ -79,8 +79,8 @@ function ProductPage() {
 			product={data.product}
 			viewerContext={data.viewerContext}
 		>
-			<div className='max-w-4xl mx-auto space-y-8'>
-				<div className='flex flex-col md:gap-12 md:flex-row gap-4 w-full'>
+			<div className='space-y-8'>
+				<div className='grid gap-4 md:grid-cols-12 md:gap-12'>
 					<ProductImages />
 					<ProductMeta />
 				</div>
@@ -96,7 +96,7 @@ const ProductImages = () => {
 	const { product } = useProductContext();
 
 	return (
-		<div className='grow w-full'>
+		<div className='min-w-0 md:col-span-7'>
 			<div className='aspect-square rounded-xl w-full overflow-hidden bg-muted'>
 				{product.images.length > 0 && (
 					<img
@@ -155,7 +155,7 @@ const ProductMeta = () => {
 	const { product, quantity, setQuantity } = useProductContext();
 
 	return (
-		<div className='md:max-w-xs w-full'>
+		<div className='md:col-span-5'>
 			<StorePreview />
 
 			<h2 className='text-2xl font-medium mb-1'>{product.name}</h2>
