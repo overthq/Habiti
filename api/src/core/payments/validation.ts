@@ -44,7 +44,7 @@ export const ChargeEventSchema = z
 		currency: z.string().optional(),
 		reference: z.string().optional(),
 		gateway_response: z.string().nullish(),
-		metadata: z.unknown(),
+		metadata: z.unknown().optional(),
 		customer: z.object({ email: z.string() }).nullish(),
 		authorization: z.object({ card_type: z.string() }).passthrough().nullish()
 	})

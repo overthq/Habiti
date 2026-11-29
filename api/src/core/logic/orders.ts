@@ -267,7 +267,17 @@ const updateOrderStatusImpl = async (
 		status
 	});
 
-	return OrderData.getOrderById(c.var.prisma, updatedOrder.id, c.var.isAdmin);
+	const order = await OrderData.getOrderById(
+		c.var.prisma,
+		updatedOrder.id,
+		c.var.isAdmin
+	);
+
+	if (!order) {
+		throw new LogicError(LogicErrorCode.OrderNotFound);
+	}
+
+	return order;
 };
 
 const VALID_ORDER_STATUS_TRANSITIONS_MAP: Record<OrderStatus, OrderStatus[]> = {
@@ -358,7 +368,17 @@ export const confirmPickup = async (c: Context<AppEnv>, orderId: string) => {
 		status: OrderStatus.Completed
 	});
 
-	return OrderData.getOrderById(c.var.prisma, updatedOrder.id, c.var.isAdmin);
+	const order = await OrderData.getOrderById(
+		c.var.prisma,
+		updatedOrder.id,
+		c.var.isAdmin
+	);
+
+	if (!order) {
+		throw new LogicError(LogicErrorCode.OrderNotFound);
+	}
+
+	return order;
 };
 
 export const getOrders = async (c: Context<AppEnv>, filters?: OrderFilters) => {

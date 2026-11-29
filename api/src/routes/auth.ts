@@ -1,6 +1,5 @@
-import { Hono } from 'hono';
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
-import { zValidator } from '@hono/zod-validator';
 import { HTTPException } from 'hono/http-exception';
 
 import { zodHook } from '../utils/validation';
@@ -13,6 +12,15 @@ import * as AppleLogic from '../core/logic/apple';
 import * as AuthLogic from '../core/logic/auth';
 import * as UserLogic from '../core/logic/users';
 import * as Schemas from '../core/validations/rest';
+import {
+	body,
+	CurrentUser,
+	json,
+	Message,
+	serialize,
+	SessionTokens,
+	SignInResponse
+} from '../core/validations/responses';
 
 import type { Context } from 'hono';
 import type { AppEnv } from '../types/hono';
@@ -42,7 +50,7 @@ const identityLimiter = (prefix: string) =>
 		}
 	});
 
-const auth = new Hono<AppEnv>();
+const auth = new OpenAPIHono<AppEnv>({ defaultHook: zodHook });
 
 const setRefreshCookie = (c: Context<AppEnv>, token: string) => {
 	setCookie(c, 'refreshToken', token, {
@@ -58,35 +66,55 @@ const sessionMetadata = (c: Context<AppEnv>) => ({
 	ipAddress: c.req.header('x-forwarded-for') ?? undefined
 });
 
-auth.post(
-	'/register',
-	composeRateLimits(ipLimiter, identityLimiter('auth:register')),
-	zValidator('json', Schemas.registerBodySchema, zodHook),
+const RegisterResponse = z.object({ user: CurrentUser });
+
+auth.openapi(
+	createRoute({
+		method: 'post',
+		path: '/register',
+		middleware: [
+			composeRateLimits(ipLimiter, identityLimiter('auth:register'))
+		] as const,
+		request: { body: body(Schemas.registerBodySchema) },
+		responses: { 201: json(RegisterResponse, 'The new account') }
+	}),
 	async c => {
 		const { name, email } = c.req.valid('json');
 
 		const user = await UserLogic.register(c, { name, email });
-		return c.json({ user }, 201);
+		return c.json(serialize(RegisterResponse, { user }), 201);
 	}
 );
 
-auth.post(
-	'/login',
-	composeRateLimits(ipLimiter, identityLimiter('auth:login')),
-	zValidator('json', Schemas.authenticateBodySchema, zodHook),
+auth.openapi(
+	createRoute({
+		method: 'post',
+		path: '/login',
+		middleware: [
+			composeRateLimits(ipLimiter, identityLimiter('auth:login'))
+		] as const,
+		request: { body: body(Schemas.authenticateBodySchema) },
+		responses: { 200: json(Message, 'A code was sent') }
+	}),
 	async c => {
 		const { email } = c.req.valid('json');
 
 		await UserLogic.login(c, { email });
-		return c.json({ message: 'Verification code sent to your email' });
+		return c.json({ message: 'Verification code sent to your email' }, 200);
 	}
 );
 
-auth.post(
-	'/verify-code',
-	composeRateLimits(ipLimiter, identityLimiter('auth:verify-code')),
-	optionalAuth,
-	zValidator('json', Schemas.verifyCodeBodySchema, zodHook),
+auth.openapi(
+	createRoute({
+		method: 'post',
+		path: '/verify-code',
+		middleware: [
+			composeRateLimits(ipLimiter, identityLimiter('auth:verify-code')),
+			optionalAuth
+		] as const,
+		request: { body: body(Schemas.verifyCodeBodySchema) },
+		responses: { 200: json(SignInResponse, 'A new session') }
+	}),
 	async c => {
 		const { email, code } = c.req.valid('json');
 
@@ -136,46 +164,56 @@ auth.post(
 
 		setRefreshCookie(c, refreshResult.token);
 
-		return c.json({
-			accessToken,
-			refreshToken: refreshResult.token,
-			userId: user.id
-		});
+		return c.json(
+			{ accessToken, refreshToken: refreshResult.token, userId: user.id },
+			200
+		);
 	}
 );
 
-auth.post('/anonymous', ipLimiter, async c => {
-	const user = await UserLogic.createAnonymousUser(c);
+auth.openapi(
+	createRoute({
+		method: 'post',
+		path: '/anonymous',
+		middleware: [ipLimiter] as const,
+		responses: { 201: json(SignInResponse, 'A session for a new guest') }
+	}),
+	async c => {
+		const user = await UserLogic.createAnonymousUser(c);
 
-	const refreshResult = await AuthLogic.generateRefreshToken(
-		c,
-		user.id,
-		undefined,
-		sessionMetadata(c)
-	);
+		const refreshResult = await AuthLogic.generateRefreshToken(
+			c,
+			user.id,
+			undefined,
+			sessionMetadata(c)
+		);
 
-	const accessToken = await AuthLogic.generateAccessToken({
-		owner: user,
-		sessionId: refreshResult.sessionId
-	});
+		const accessToken = await AuthLogic.generateAccessToken({
+			owner: user,
+			sessionId: refreshResult.sessionId
+		});
 
-	setRefreshCookie(c, refreshResult.token);
+		setRefreshCookie(c, refreshResult.token);
 
-	return c.json(
-		{
-			accessToken,
-			refreshToken: refreshResult.token,
-			userId: user.id
-		},
-		201
-	);
-});
+		return c.json(
+			{
+				accessToken,
+				refreshToken: refreshResult.token,
+				userId: user.id
+			},
+			201
+		);
+	}
+);
 
-auth.post(
-	'/apple',
-	ipLimiter,
-	optionalAuth,
-	zValidator('json', Schemas.appleSignInBodySchema, zodHook),
+auth.openapi(
+	createRoute({
+		method: 'post',
+		path: '/apple',
+		middleware: [ipLimiter, optionalAuth] as const,
+		request: { body: body(Schemas.appleSignInBodySchema) },
+		responses: { 200: json(SignInResponse, 'A new session') }
+	}),
 	async c => {
 		const { identityToken, fullName, createIfMissing, nonce } =
 			c.req.valid('json');
@@ -204,18 +242,21 @@ auth.post(
 
 		setRefreshCookie(c, refreshResult.token);
 
-		return c.json({
-			accessToken,
-			refreshToken: refreshResult.token,
-			userId: user.id
-		});
+		return c.json(
+			{ accessToken, refreshToken: refreshResult.token, userId: user.id },
+			200
+		);
 	}
 );
 
-auth.post(
-	'/refresh',
-	ipLimiter,
-	zValidator('json', Schemas.refreshBodySchema, zodHook),
+auth.openapi(
+	createRoute({
+		method: 'post',
+		path: '/refresh',
+		middleware: [ipLimiter] as const,
+		request: { body: body(Schemas.refreshBodySchema) },
+		responses: { 200: json(SessionTokens, 'Rotated tokens') }
+	}),
 	async c => {
 		const body = c.req.valid('json');
 		const refreshToken = getCookie(c, 'refreshToken') || body.refreshToken;
@@ -232,14 +273,22 @@ auth.post(
 
 		setRefreshCookie(c, tokens.refreshToken);
 
-		return c.json(tokens);
+		return c.json(serialize(SessionTokens, tokens), 200);
 	}
 );
 
-auth.post(
-	'/switch-store',
-	authenticate,
-	zValidator('json', Schemas.switchStoreBodySchema, zodHook),
+const AccessTokenResponse = z.object({ accessToken: z.string() });
+
+auth.openapi(
+	createRoute({
+		method: 'post',
+		path: '/switch-store',
+		middleware: [authenticate] as const,
+		request: { body: body(Schemas.switchStoreBodySchema) },
+		responses: {
+			200: json(AccessTokenResponse, 'An access token for the store')
+		}
+	}),
 	async c => {
 		const { storeId } = c.req.valid('json');
 
@@ -265,14 +314,18 @@ auth.post(
 			storeId
 		);
 
-		return c.json({ accessToken });
+		return c.json({ accessToken }, 200);
 	}
 );
 
-auth.post(
-	'/logout',
-	ipLimiter,
-	zValidator('json', Schemas.logoutBodySchema, zodHook),
+auth.openapi(
+	createRoute({
+		method: 'post',
+		path: '/logout',
+		middleware: [ipLimiter] as const,
+		request: { body: body(Schemas.logoutBodySchema) },
+		responses: { 200: json(Message, 'The session was revoked') }
+	}),
 	async c => {
 		const body = c.req.valid('json');
 		const refreshToken = getCookie(c, 'refreshToken') || body.refreshToken;
@@ -282,7 +335,7 @@ auth.post(
 		}
 
 		deleteCookie(c, 'refreshToken', { path: '/' });
-		return c.json({ message: 'Logged out' });
+		return c.json({ message: 'Logged out' }, 200);
 	}
 );
 

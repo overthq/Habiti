@@ -3,7 +3,13 @@
 	"version": "0.0.1",
 	"main": "src/index.ts",
 	"license": "GPL-3.0-or-later",
+	"scripts": {
+		"generate": "openapi-typescript openapi.json -o src/openapi.gen.ts"
+	},
 	"peerDependencies": {
 		"axios": "^1.13.2"
+	},
+	"devDependencies": {
+		"openapi-typescript": "^7.13.0"
 	}
 }

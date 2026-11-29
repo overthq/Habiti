@@ -35,6 +35,16 @@ jobs:
           bunx tsc -p tsconfig.json
           bunx tsc -p apps/dashboard/e2e/tsconfig.json
 
+      - name: Check the generated API types are current
+        env:
+          DATABASE_URL: postgresql://localhost/unused
+          REDIS_URL: redis://localhost:6379
+          JWT_SECRET: unused
+          PAYSTACK_SECRET_KEY: unused
+        run: |
+          bun run --cwd api openapi
+          git diff --exit-code packages/data
+
   api:
     name: API tests
     runs-on: ubuntu-latest

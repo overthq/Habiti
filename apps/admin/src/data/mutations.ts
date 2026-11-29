@@ -19,8 +19,9 @@ import {
 	deleteAdminStorePayoutAccount,
 	loginAdmin,
 	logoutAdmin,
+	type BulkOrderUpdateBody,
+	type BulkProductUpdateBody,
 	OrderStatus,
-	ProductStatus,
 	setDefaultAdminStorePayoutAccount,
 	updateAdminOrder,
 	updateAdminProduct,
@@ -293,7 +294,7 @@ export const useBulkUpdateOrdersMutation = () => {
 		}: {
 			ids: string[];
 			field: 'status';
-			value: Exclude<OrderStatus, OrderStatus.ReadyForPickup>;
+			value: BulkOrderUpdateBody['value'];
 		}) => bulkUpdateAdminOrders(ids, { field, value }),
 		onSuccess: data => {
 			queryClient.invalidateQueries({ queryKey: ['orders'] });
@@ -332,7 +333,7 @@ export const useBulkUpdateProductsMutation = () => {
 		}: {
 			ids: string[];
 			field: 'status';
-			value: Exclude<ProductStatus, ProductStatus.Archived>;
+			value: BulkProductUpdateBody['value'];
 		}) => bulkUpdateAdminProducts(ids, { field, value }),
 		onSuccess: data => {
 			queryClient.invalidateQueries({ queryKey: ['products'] });

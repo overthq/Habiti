@@ -96,11 +96,22 @@ export const getUsers = (c: Context<AppEnv>, filters?: UserFilters) => {
 	return UserData.getUsers(c.var.prisma, filters);
 };
 
-export const getCurrentUser = (c: Context<AppEnv>) => {
+export const getCurrentUser = async (c: Context<AppEnv>) => {
 	if (!c.var.auth) {
 		throw new LogicError(LogicErrorCode.NotAuthenticated);
 	}
-	return UserData.getUserById(c.var.prisma, c.var.auth.id, Shapes.currentUser);
+
+	const user = await UserData.getUserById(
+		c.var.prisma,
+		c.var.auth.id,
+		Shapes.currentUser
+	);
+
+	if (!user) {
+		throw new LogicError(LogicErrorCode.UserNotFound);
+	}
+
+	return user;
 };
 
 interface UpdateUserInput {
@@ -247,8 +258,18 @@ export const getManagedStores = (c: Context<AppEnv>) => {
 	return UserData.getManagedStores(c.var.prisma, c.var.auth.id);
 };
 
-export const getUserById = (c: Context<AppEnv>, userId: string) => {
-	return UserData.getUserById(c.var.prisma, userId, Shapes.adminUser);
+export const getUserById = async (c: Context<AppEnv>, userId: string) => {
+	const user = await UserData.getUserById(
+		c.var.prisma,
+		userId,
+		Shapes.adminUser
+	);
+
+	if (!user) {
+		throw new LogicError(LogicErrorCode.UserNotFound);
+	}
+
+	return user;
 };
 
 export const getOrders = (

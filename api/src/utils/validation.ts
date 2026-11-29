@@ -1,16 +1,16 @@
 import type { Context } from 'hono';
-import type { ZodError } from 'zod';
+import type { core } from 'zod';
 
 type ValidationResult =
-	| { success: true; data: any }
-	| { success: false; error: ZodError };
+	| { success: true; data: unknown }
+	| { success: false; error: core.$ZodError };
 
 export const zodHook = (result: ValidationResult, c: Context) => {
 	if (!result.success) {
-		const errors = result.error.errors.map(error => ({
-			field: error.path.join('.'),
-			message: error.message,
-			code: error.code
+		const errors = result.error.issues.map(issue => ({
+			field: issue.path.join('.'),
+			message: issue.message,
+			code: issue.code
 		}));
 
 		return c.json({ message: 'Validation failed', errors }, 400);

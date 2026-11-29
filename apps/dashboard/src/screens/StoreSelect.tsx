@@ -25,7 +25,7 @@ import useStore from '../state';
 import { navigationRef } from '../lib/navigation';
 import { useManagedStoresQuery } from '../data/queries';
 import { useLogoutMutation, useSwitchStoreMutation } from '../data/mutations';
-import type { StoreWithImage } from '@habiti/data';
+import type { Store } from '@habiti/data';
 import type { AppStackScreenProps } from '../navigation/types';
 import { STORE_CREATION_ENABLED } from '../lib/features';
 
@@ -102,7 +102,7 @@ const StoreSelect: React.FC<AppStackScreenProps<'StoreSelect'>> = ({
 };
 
 interface StoreSelectListProps {
-	stores: StoreWithImage[];
+	stores: Store[];
 	onAddStore?: () => void;
 }
 
@@ -155,7 +155,7 @@ const SCREEN_PADDING = 16;
 interface StoreSelectItemProps {
 	size: number;
 	selected: boolean;
-	store: StoreWithImage;
+	store: Store;
 	onPress(): void;
 }
 

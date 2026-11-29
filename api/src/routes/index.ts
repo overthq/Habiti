@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { OpenAPIHono } from '@hono/zod-openapi';
 
 import type { AppEnv } from '../types/hono';
 
@@ -19,7 +19,7 @@ import metricsRoutes from './metrics';
 import fileRoutes from './files';
 import { usesLocalUploads } from '../utils/upload';
 
-const app = new Hono<AppEnv>();
+const app = new OpenAPIHono<AppEnv>();
 
 app.route('/auth', authRoutes);
 app.route('/products', productRoutes);

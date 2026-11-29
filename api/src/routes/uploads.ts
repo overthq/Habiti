@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 
@@ -14,9 +14,11 @@ import {
 	storeImage
 } from '../utils/upload';
 
+import { json, serialize, UploadedImage } from '../core/validations/responses';
+
 import type { AppEnv } from '../types/hono';
 
-const uploads = new Hono<AppEnv>();
+const uploads = new OpenAPIHono<AppEnv>();
 
 uploads.use(
 	'*',
@@ -29,12 +31,20 @@ uploads.use(
 	})
 );
 
-uploads.post(
-	'/images',
-	authenticate,
-	bodyLimit({
-		maxSize: MAX_REQUEST_BODY,
-		onError: c => c.json({ message: 'Payload too large' }, 413)
+const UploadResponse = z.object({ images: z.array(UploadedImage) });
+
+uploads.openapi(
+	createRoute({
+		method: 'post',
+		path: '/images',
+		middleware: [
+			authenticate,
+			bodyLimit({
+				maxSize: MAX_REQUEST_BODY,
+				onError: c => c.json({ message: 'Payload too large' }, 413)
+			})
+		] as const,
+		responses: { 200: json(UploadResponse, 'The stored images') }
 	}),
 	async c => {
 		const body = await c.req.parseBody({ all: true });
@@ -93,7 +103,7 @@ uploads.post(
 			buffers.map(({ buffer, mime }) => storeImage(buffer, mime))
 		);
 
-		return c.json({ images });
+		return c.json(serialize(UploadResponse, { images }), 200);
 	}
 );
 

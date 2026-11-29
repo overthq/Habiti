@@ -207,10 +207,16 @@ export const createPayoutTransaction = async (
 		groups: { store: storeId }
 	});
 
-	return (
-		(await TransactionData.getPayoutTransaction(c.var.prisma, payout.id)) ??
-		payout
+	const transaction = await TransactionData.getPayoutTransaction(
+		c.var.prisma,
+		payout.id
 	);
+
+	if (!transaction) {
+		throw new Error(`Payout ${payout.id} has no ledger transaction`);
+	}
+
+	return transaction;
 };
 
 interface UpdatePayoutTransactionStatusInput {
@@ -243,8 +249,14 @@ export const updatePayoutTransactionStatus = async (
 		groups: { store: updated.storeId }
 	});
 
-	return (
-		(await TransactionData.getPayoutTransaction(c.var.prisma, updated.id)) ??
-		updated
+	const transaction = await TransactionData.getPayoutTransaction(
+		c.var.prisma,
+		updated.id
 	);
+
+	if (!transaction) {
+		throw new Error(`Payout ${updated.id} has no ledger transaction`);
+	}
+
+	return transaction;
 };

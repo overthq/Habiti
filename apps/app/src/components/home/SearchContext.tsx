@@ -1,13 +1,13 @@
 import React from 'react';
 
 import { useSearchQuery } from '../../data/queries';
-import { ProductWithImages, StoreWithImage } from '@habiti/data';
+import { Product, Store } from '@habiti/data';
 import useDebounced from '../../hooks/useDebounced';
 
 interface SearchContextValue {
 	fetching: boolean;
-	products: ProductWithImages[];
-	stores: StoreWithImage[];
+	products: Product[];
+	stores: Store[];
 	error: Error | null;
 }
 

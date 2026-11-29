@@ -22,10 +22,12 @@
 		"prune-anonymous-users": "bun src/scripts/prune-anonymous-users.ts",
 		"repair-store-balances": "bun src/scripts/repair-store-balances.ts",
 		"replay-webhooks": "bun src/scripts/replay-webhooks.ts",
-		"expire-pending-payments": "bun src/scripts/expire-pending-payments.ts"
+		"expire-pending-payments": "bun src/scripts/expire-pending-payments.ts",
+		"openapi": "bun src/scripts/openapi.ts && bun run --cwd ../packages/data generate"
 	},
 	"dependencies": {
-		"@hono/zod-validator": "^0.7.6",
+		"@hono/zod-openapi": "^1.6.3",
+		"@hono/zod-validator": "^0.9.1",
 		"@opentelemetry/api": "^1.9.1",
 		"@opentelemetry/context-async-hooks": "^2.12.0",
 		"@opentelemetry/core": "^2.12.0",
@@ -53,7 +55,7 @@
 		"pg": "^8.13.1",
 		"pino": "^10.3.1",
 		"posthog-node": "^4.14.0",
-		"zod": "~3.24.0"
+		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.2.22",

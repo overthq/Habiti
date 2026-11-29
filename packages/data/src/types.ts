@@ -1,552 +1,189 @@
-// Models mirror api/prisma/schema.prisma as serialized to JSON: DateTime and
-// BigInt become string and number, and nullable columns are `| null`. Models
-// hold columns only; relations are added per endpoint (see "With relations"),
-// matching the Prisma include behind each route.
+import type { components, paths } from './openapi.gen';
+
+// Generated from the API's OpenAPI document (`bun run --cwd api openapi`).
+type Schemas = components['schemas'];
+
+type JsonBody<Response> = Response extends {
+	content: { 'application/json': infer Body };
+}
+	? Body
+	: never;
+
+// The JSON body of a route's success response.
+export type ResponseOf<
+	Path extends keyof paths,
+	Method extends keyof paths[Path]
+> = paths[Path][Method] extends { responses: infer Responses }
+	? JsonBody<Responses[keyof Responses & (200 | 201)]>
+	: never;
 
 // ─── Enums ──────────────────────────────────────────────────────────────────
 
-export enum OrderStatus {
-	Pending = 'Pending',
-	ReadyForPickup = 'ReadyForPickup',
-	Cancelled = 'Cancelled',
-	Completed = 'Completed',
-	PaymentPending = 'PaymentPending'
-}
+export const OrderStatus = {
+	Pending: 'Pending',
+	ReadyForPickup: 'ReadyForPickup',
+	Cancelled: 'Cancelled',
+	Completed: 'Completed',
+	PaymentPending: 'PaymentPending'
+} as const;
+export type OrderStatus = (typeof OrderStatus)[keyof typeof OrderStatus];
 
-export enum ProductStatus {
-	Active = 'Active',
-	Draft = 'Draft',
-	Archived = 'Archived'
-}
+export const ProductStatus = {
+	Active: 'Active',
+	Draft: 'Draft',
+	Archived: 'Archived'
+} as const;
+export type ProductStatus = (typeof ProductStatus)[keyof typeof ProductStatus];
 
-export enum TransactionType {
-	Revenue = 'Revenue',
-	Payout = 'Payout',
-	SubscriptionFee = 'SubscriptionFee',
-	Adjustment = 'Adjustment',
-	Refund = 'Refund'
-}
+export const TransactionType = {
+	Revenue: 'Revenue',
+	Payout: 'Payout',
+	SubscriptionFee: 'SubscriptionFee',
+	Adjustment: 'Adjustment',
+	Refund: 'Refund'
+} as const;
+export type TransactionType =
+	(typeof TransactionType)[keyof typeof TransactionType];
 
-export enum TransactionStatus {
-	Processing = 'Processing',
-	Success = 'Success',
-	Failure = 'Failure'
-}
+export const TransactionStatus = {
+	Processing: 'Processing',
+	Success: 'Success',
+	Failure: 'Failure'
+} as const;
+export type TransactionStatus =
+	(typeof TransactionStatus)[keyof typeof TransactionStatus];
 
-export enum PushTokenType {
-	Shopper = 'Shopper',
-	Merchant = 'Merchant'
-}
+export const PushTokenType = {
+	Shopper: 'Shopper',
+	Merchant: 'Merchant'
+} as const;
+export type PushTokenType = (typeof PushTokenType)[keyof typeof PushTokenType];
 
 // ─── Models ─────────────────────────────────────────────────────────────────
 
-export interface User {
-	id: string;
-	name: string;
-	email: string | null;
-	isAnonymous: boolean;
-	suspended: boolean;
-	createdAt: string;
-	updatedAt: string;
-}
+export type User = Schemas['User'];
+export type PublicUser = Schemas['PublicUser'];
+export type CurrentUser = Schemas['CurrentUser'];
+export type Store = Schemas['Store'];
+export type AdminStore = Schemas['AdminStore'];
+export type Image = Schemas['Image'];
+export type AdminImage = Schemas['AdminImage'];
+export type Product = Schemas['Product'];
+export type AdminProduct = Schemas['AdminProduct'];
+export type Order = Schemas['Order'];
+export type Cart = Schemas['Cart'];
+export type CartProduct = Schemas['CartProduct'];
+export type WatchlistProduct = Schemas['WatchlistProduct'];
+export type StoreManager = Schemas['StoreManager'];
+export type StoreFollower = Schemas['StoreFollower'];
+export type Card = Schemas['Card'];
+export type StoreProductCategory = Schemas['StoreProductCategory'];
+export type ProductCategory = Schemas['ProductCategory'];
+export type ProductReview = Schemas['ProductReview'];
+export type Address = Schemas['Address'];
+export type UserPushToken = Schemas['UserPushToken'];
+export type Transaction = Schemas['Transaction'];
+export type PayoutAccount = Schemas['PayoutAccount'];
+export type Session = Schemas['Session'];
+export type AdminSession = Schemas['AdminSession'];
+export type StoreBalance = Schemas['StoreBalance'];
+export type Credit = Schemas['Credit'];
+export type UploadedImage = Schemas['UploadedImage'];
 
-// What shoppers and store managers see of other users.
-export type PublicUser = Pick<User, 'id' | 'name'>;
-
-// The signed-in user's own account.
-export type CurrentUser = Omit<User, 'suspended'>;
-
-export interface Store {
-	id: string;
-	name: string;
-	description: string | null;
-	website: string | null;
-	twitter: string | null;
-	instagram: string | null;
-	whatsapp: string | null;
-	unlisted: boolean;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface Image {
-	id: string;
-	path: string;
-}
-
-export interface Product {
-	id: string;
-	name: string;
-	description: string;
-	unitPrice: number;
-	quantity: number;
-	storeId: string;
-	status: ProductStatus;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface Order {
-	id: string;
-	serialNumber: number;
-	userId: string;
-	storeId: string;
-	status: OrderStatus;
-	transactionFee: number;
-	serviceFee: number;
-	total: number;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface OrderProduct {
-	orderId: string;
-	productId: string;
-	unitPrice: number;
-	quantity: number;
-}
-
-export interface Cart {
-	id: string;
-	userId: string | null;
-	storeId: string;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface CartProduct {
-	cartId: string;
-	productId: string;
-	quantity: number;
-}
-
-export interface WatchlistProduct {
-	userId: string;
-	productId: string;
-}
-
-export interface StoreManager {
-	storeId: string;
-	managerId: string;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface StoreFollower {
-	storeId: string;
-	followerId: string;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface Card {
-	id: string;
-	userId: string;
-	email: string;
-	cardType: string;
-	last4: string;
-	expMonth: string;
-	expYear: string;
-	bank: string;
-	countryCode: string;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface StoreProductCategory {
-	id: string;
-	storeId: string;
-	name: string;
-	description: string | null;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface ProductCategory {
-	productId: string;
-	categoryId: string;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface ProductReview {
-	id: string;
-	userId: string;
-	productId: string;
-	body: string | null;
-	rating: number;
-	createdAt: string;
-	updatedAt: string;
-}
-
-// Used for both user delivery addresses and store pickup addresses.
-export interface Address {
-	id: string;
-	name: string;
-	line1: string;
-	line2: string | null;
-	city: string;
-	state: string;
-	country: string;
-	postcode: string | null;
-	latitude: number | null;
-	longitude: number | null;
-	userId: string | null;
-	storeId: string | null;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface UserPushToken {
-	userId: string;
-	token: string;
-	type: PushTokenType;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface Transaction {
-	id: string;
-	storeId: string;
-	type: TransactionType;
-	status: TransactionStatus;
-	amount: number;
-	description: string | null;
-	orderId: string | null;
-	payoutId: string | null;
-	balanceAfter: number;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface PayoutAccount {
-	id: string;
-	accountNumber: string;
-	accountName: string | null;
-	bankCode: string;
-	bankName: string | null;
-	label: string | null;
-	isDefault: boolean;
-	createdAt: string;
-}
-
-export interface Session {
-	id: string;
-	userId: string;
-	userAgent: string | null;
-	ipAddress: string | null;
-	lastActiveAt: string;
-	revoked: boolean;
-	createdAt: string;
-}
-
-export interface StoreBalance {
-	realizedRevenue: number;
-	unrealizedRevenue: number;
-	paidOut: number;
-	pendingPayouts: number;
-	available: number;
-}
-
-export interface UploadedImage {
-	url: string;
-	publicId: string;
-}
+export type OrderProduct = Omit<OrderItem, 'product'>;
 
 // ─── With relations ─────────────────────────────────────────────────────────
 
-export type StoreWithImage = Store & { image: Image | null };
-
-export type ProductWithImages = Product & { images: Image[] };
-
-export type CategorizedProduct = ProductWithImages & {
-	categories: (ProductCategory & { category: StoreProductCategory })[];
-};
-
-export type StoreDetail = StoreWithImage & {
-	products: ProductWithImages[];
-	categories: StoreProductCategory[];
-	followerCount: number;
-};
-
-export type ProductDetail = CategorizedProduct & {
-	store: StoreWithImage;
-	reviews: (ProductReview & { user: PublicUser })[];
-};
-
-export type ListedProduct = CategorizedProduct & { store: Store };
-
-export type FeaturedProduct = ProductWithImages & { store: StoreWithImage };
-
-export type WatchlistItem = WatchlistProduct & {
-	product: ProductWithImages & { store: Store };
-};
-
-export type CartItem = CartProduct & { product: ProductWithImages };
-
-export type UserCart = Cart & { products: CartItem[]; store: StoreWithImage };
-
-export type CartDetail = Cart & {
-	products: CartItem[];
-	store: StoreWithImage & { addresses: Address[] };
-	total: number;
-	fees: { transaction: number; service: number; total: number };
-};
-
-export type OrderItem = OrderProduct & { product: ProductWithImages };
-
-export type UserOrder = Order & {
-	store: StoreWithImage & { addresses: Address[] };
-	products: OrderItem[];
-};
-
-export type OrderDetail = UserOrder & { user: PublicUser };
-
-export type StoreOrder = Order & { user: PublicUser };
-
-export type AdminOrder = Order & { store: Store; user: User };
-
-export type StoreManagerWithUser = StoreManager & { manager: PublicUser };
-
-export type AdminStoreManager = StoreManager & { manager: User };
-
-export type ManagedStore = StoreManager & { store: StoreWithImage };
-
-export type StoreTransaction = Transaction & { order: Order | null };
-
-export type TransactionDetail = StoreTransaction & { store: Store };
+export type CategorizedProduct = Schemas['CategorizedProduct'];
+export type StoreDetail = Schemas['StoreDetail'];
+export type AdminStoreDetail = Schemas['AdminStoreDetail'];
+export type ProductDetail = Schemas['ProductDetail'];
+export type AdminProductDetail = Schemas['AdminProductDetail'];
+export type AdminListedProduct = Schemas['AdminListedProduct'];
+export type FeaturedProduct = Schemas['FeaturedProduct'];
+export type StoreWithAddresses = Schemas['StoreWithAddresses'];
+export type WatchlistItem = Schemas['WatchlistItem'];
+export type CartItem = Schemas['CartItem'];
+export type UserCart = Schemas['UserCart'];
+export type CartDetail = Schemas['CartDetail'];
+export type OrderItem = Schemas['OrderItem'];
+export type UserOrder = Schemas['UserOrder'];
+export type OrderDetail = Schemas['OrderDetail'];
+export type AdminOrderDetail = Schemas['AdminOrderDetail'];
+export type StoreOrder = Schemas['StoreOrder'];
+export type AdminStoreOrder = Schemas['AdminStoreOrder'];
+export type AdminOrder = Schemas['AdminOrder'];
+export type StoreManagerWithUser = Schemas['StoreManagerWithUser'];
+export type AdminStoreManager = Schemas['AdminStoreManager'];
+export type ManagedStore = Schemas['ManagedStore'];
+export type StoreTransaction = Schemas['StoreTransaction'];
+export type TransactionDetail = Schemas['TransactionDetail'];
+export type StoreCustomer = Schemas['StoreCustomer'];
 
 // ─── Responses ──────────────────────────────────────────────────────────────
 
-export interface SessionTokens {
-	accessToken: string;
-	refreshToken: string;
-}
-
-export interface SignInResponse extends SessionTokens {
-	userId: string;
-}
-
-export interface StoreViewerContext {
-	isFollowing: boolean;
-	cart: (Cart & { products: CartProduct[] }) | null;
-}
-
-export interface GetStoreResponse {
-	store: StoreDetail;
-	viewerContext: StoreViewerContext | null;
-}
-
-export interface ProductViewerContext {
-	cartProduct: CartProduct | null;
-}
-
-export interface GetProductResponse {
-	product: ProductDetail;
-	viewerContext: ProductViewerContext | null;
-}
-
-export interface GetCartResponse {
-	cart: CartDetail;
-	viewerContext: { cards: Card[] } | null;
-}
-
-export interface CardAuthorization {
-	authorization_url: string;
-	access_code: string;
-	reference: string;
-}
-
-export interface CreateOrderResponse {
-	order: Order;
-	cardAuthorizationData?: CardAuthorization;
-}
-
-export interface LandingHighlightsResponse {
-	trendingStores: StoreWithImage[];
-	featuredProducts: FeaturedProduct[];
-}
-
-export interface StoreCustomer {
-	id: string;
-	name: string;
-	orders: (Order & { products: OrderItem[] })[];
-}
-
-export interface VerifyBankAccountResponse {
-	accountNumber: string;
-	accountName: string;
-}
-
-export interface AdminOverview {
-	totalStores: number;
-	totalOrders: number;
-	totalProducts: number;
-	totalUsers: number;
-	totalRevenue: number;
-}
-
-export interface BulkActionResponse {
-	count: number;
-}
+export type Message = Schemas['Message'];
+export type SessionTokens = Schemas['SessionTokens'];
+export type SignInResponse = Schemas['SignInResponse'];
+export type StoreViewerContext = Schemas['StoreViewerContext'];
+export type GetStoreResponse = Schemas['GetStoreResponse'];
+export type AdminGetStoreResponse = Schemas['AdminGetStoreResponse'];
+export type ProductViewerContext = Schemas['ProductViewerContext'];
+export type GetProductResponse = Schemas['GetProductResponse'];
+export type AdminGetProductResponse = Schemas['AdminGetProductResponse'];
+export type GetCartResponse = Schemas['GetCartResponse'];
+export type CardAuthorization = Schemas['CardAuthorization'];
+export type CreateOrderResponse = Schemas['CreateOrderResponse'];
+export type LandingHighlightsResponse = Schemas['LandingHighlightsResponse'];
+export type VerifyBankAccountResponse = Schemas['VerifyBankAccountResponse'];
+export type AdminOverview = Schemas['AdminOverview'];
+export type BulkActionResponse = Schemas['BulkActionResponse'];
 
 // ─── Request bodies ─────────────────────────────────────────────────────────
 
-export interface RegisterBody {
-	name: string;
-	email: string;
-}
-
-export interface LoginBody {
-	email: string;
-}
-
-export interface VerifyCodeBody {
-	email: string;
-	code: string;
-}
-
-export interface AppleSignInBody {
-	identityToken: string;
-	fullName?: string;
-	createIfMissing?: boolean;
-	nonce?: string;
-}
-
-export interface RefreshSessionBody {
-	// Native clients send it here; web relies on the httpOnly cookie.
-	refreshToken?: string;
-	storeId?: string;
-}
-
-export interface LogoutBody {
-	refreshToken?: string;
-}
-
-export interface UpdateCurrentUserBody {
-	name: string;
-	email: string;
-}
-
-export interface AddressBody {
-	name: string;
-	line1: string;
-	line2?: string;
-	city: string;
-	state: string;
-	country: string;
-	postcode?: string;
-	latitude?: number;
-	longitude?: number;
-}
-
-export interface AddToCartBody {
-	storeId: string;
-	productId: string;
-	quantity: number;
-	cartId?: string;
-}
-
-export interface CreateOrderBody {
-	cartId: string;
-	cardId?: string | null;
-}
-
-export interface SavePushTokenBody {
-	token: string;
-	type: PushTokenType;
-}
-
-export interface CreateStoreBody {
-	name: string;
-	description: string;
-	website?: string;
-	twitter?: string;
-	instagram?: string;
-	// Any common Nigerian format; an empty string clears it.
-	whatsapp?: string;
-}
-
-export interface UpdateStoreBody {
-	name?: string;
-	description?: string;
-	website?: string;
-	twitter?: string;
-	instagram?: string;
-	whatsapp?: string;
-	unlisted?: boolean;
-	imageUrl?: string;
-	imagePublicId?: string;
-}
-
-export interface CreateProductBody {
-	name: string;
-	description: string;
-	unitPrice: number;
-	quantity: number;
-}
-
-export interface UpdateProductBody {
-	name?: string;
-	description?: string;
-	unitPrice?: number;
-	quantity?: number;
-	images?: { path: string; publicId: string }[];
-}
-
-export interface UpdateProductCategoriesBody {
-	add: string[];
-	remove: string[];
-}
-
-export interface CategoryBody {
-	name: string;
-	description: string;
-}
-
-export interface UpdateOrderBody {
-	status: OrderStatus;
-}
-
-export interface CreatePayoutBody {
-	amount: number;
-	payoutAccountId?: string;
-}
-
-export interface CreatePayoutAccountBody {
-	bankAccountNumber: string;
-	bankCode: string;
-	label?: string;
-	replaceExisting?: boolean;
-}
-
-export interface VerifyBankAccountBody {
-	bankAccountNumber: string;
-	bankCode: string;
-}
-
-export interface AdminLoginBody {
-	email: string;
-	password: string;
-}
-
-export interface AdminCreateStoreBody {
-	name: string;
-	description?: string;
-}
-
-export interface AdminCreateProductBody extends CreateProductBody {
-	storeId: string;
-}
-
-export interface AdminUpdateUserBody {
-	name?: string;
-	email?: string;
-}
-
-export interface UpdateTransactionBody {
-	status: TransactionStatus;
-}
+export type RegisterBody = Schemas['RegisterBody'];
+export type LoginBody = Schemas['LoginBody'];
+export type VerifyCodeBody = Schemas['VerifyCodeBody'];
+export type AppleSignInBody = Schemas['AppleSignInBody'];
+export type RefreshSessionBody = Schemas['RefreshSessionBody'];
+export type LogoutBody = Schemas['LogoutBody'];
+export type SwitchStoreBody = Schemas['SwitchStoreBody'];
+export type UpdateCurrentUserBody = Schemas['UpdateCurrentUserBody'];
+export type AddressBody = Schemas['AddressBody'];
+export type AddToCartBody = Schemas['AddToCartBody'];
+export type UpdateCartProductBody = Schemas['UpdateCartProductBody'];
+export type CreateOrderBody = Schemas['CreateOrderBody'];
+export type AuthorizeCardBody = Schemas['AuthorizeCardBody'];
+export type AddToWatchlistBody = Schemas['AddToWatchlistBody'];
+export type SavePushTokenBody = Schemas['SavePushTokenBody'];
+export type DeletePushTokenBody = Schemas['DeletePushTokenBody'];
+export type CreateReviewBody = Schemas['CreateReviewBody'];
+export type CreateStoreBody = Schemas['CreateStoreBody'];
+export type UpdateStoreBody = Schemas['UpdateStoreBody'];
+export type CreateProductBody = Schemas['CreateProductBody'];
+export type UpdateProductBody = Schemas['UpdateProductBody'];
+export type UpdateProductCategoriesBody =
+	Schemas['UpdateProductCategoriesBody'];
+export type CategoryBody = Schemas['CategoryBody'];
+export type UpdateCategoryBody = Schemas['UpdateCategoryBody'];
+export type UpdateOrderBody = Schemas['UpdateOrderBody'];
+export type CreatePayoutBody = Schemas['CreatePayoutBody'];
+export type CreatePayoutAccountBody = Schemas['CreatePayoutAccountBody'];
+export type VerifyBankAccountBody = Schemas['VerifyBankAccountBody'];
+export type AdminLoginBody = Schemas['AdminLoginBody'];
+export type AdminCreateStoreBody = Schemas['AdminCreateStoreBody'];
+export type AdminUpdateStoreBody = Schemas['AdminUpdateStoreBody'];
+export type AdminCreateProductBody = Schemas['AdminCreateProductBody'];
+export type AdminUpdateProductBody = Schemas['AdminUpdateProductBody'];
+export type AdminUpdateUserBody = Schemas['AdminUpdateUserBody'];
+export type AdminUpdateOrderBody = Schemas['AdminUpdateOrderBody'];
+export type AdminWithdrawCreditBody = Schemas['AdminWithdrawCreditBody'];
+export type UpdateTransactionBody = Schemas['UpdateTransactionBody'];
+export type BulkIdsBody = Schemas['BulkIdsBody'];
+export type BulkUserUpdateBody = Schemas['BulkUserUpdateBody'];
+export type BulkOrderUpdateBody = Schemas['BulkOrderUpdateBody'];
+export type BulkProductUpdateBody = Schemas['BulkProductUpdateBody'];
+export type BulkStoreUpdateBody = Schemas['BulkStoreUpdateBody'];
 
 // ─── Filters ────────────────────────────────────────────────────────────────
 

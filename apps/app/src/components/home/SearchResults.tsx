@@ -19,7 +19,7 @@ import type {
 	AppStackParamList,
 	HomeStackParamList
 } from '../../navigation/types';
-import type { ProductWithImages, StoreWithImage } from '@habiti/data';
+import type { Product, Store } from '@habiti/data';
 
 const StoresView = () => {
 	const { navigate } = useNavigation<NavigationProp<HomeStackParamList>>();
@@ -126,7 +126,7 @@ const SearchResultsMain: React.FC<SearchResultsMainProps> = ({
 };
 
 interface ProductResultRowProps {
-	product: ProductWithImages;
+	product: Product;
 	onPress(): void;
 }
 
@@ -146,7 +146,7 @@ const ProductResultRow: React.FC<ProductResultRowProps> = ({
 };
 
 interface StoreResultRowProps {
-	store: StoreWithImage;
+	store: Store;
 	onPress(): void;
 }
 

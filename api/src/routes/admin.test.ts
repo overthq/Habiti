@@ -8,28 +8,50 @@ import {
 } from '../test/helpers';
 import { AccessTokenRole } from '../core/logic/auth';
 
-/**
- * The ledger migration moved every money column to `BigInt`, and routes that
- * return raw rows (`include: { store: true }`) hand those straight to
- * `c.json()`. Without a serializer that is a 500, not a wrong number, so it is
- * worth pinning: the wire contract stays numeric kobo.
- */
+// Money columns are `BigInt`; the wire contract stays numeric kobo.
 describe('GET /admin/orders', () => {
 	const adminToken = () => signAccessToken({ role: AccessTokenRole.Admin });
 
+	const now = new Date();
+
 	const orderRow = {
 		id: 'order-1',
-		total: 250000,
+		serialNumber: 1,
+		userId: 'user-1',
 		storeId: 'store-1',
+		status: 'Pending',
+		transactionFee: 0,
+		serviceFee: 0,
+		total: 250000,
+		createdAt: now,
+		updatedAt: now,
 		store: {
 			id: 'store-1',
 			name: 'Test Store',
+			description: null,
+			website: null,
+			twitter: null,
+			instagram: null,
+			whatsapp: null,
+			unlisted: false,
+			createdAt: now,
+			updatedAt: now,
 			realizedRevenue: 1500000n,
 			unrealizedRevenue: 0n,
 			paidOut: 500000n,
-			pendingPayouts: 0n
+			pendingPayouts: 0n,
+			orderCount: 1,
+			image: null
 		},
-		user: { id: 'user-1', name: 'Test User' }
+		user: {
+			id: 'user-1',
+			name: 'Test User',
+			email: 'user@example.com',
+			isAnonymous: false,
+			suspended: false,
+			createdAt: now,
+			updatedAt: now
+		}
 	};
 
 	test('serializes BigInt money columns on the included store', async () => {
@@ -60,9 +82,13 @@ describe('GET /admin/stores/:id/products', () => {
 	const productRow = {
 		id: 'product-1',
 		name: 'Test Product',
+		description: 'A product',
 		unitPrice: 250000,
 		quantity: 4,
 		storeId: 'store-1',
+		status: 'Active',
+		createdAt: new Date('2026-01-01T00:00:00.000Z'),
+		updatedAt: new Date('2026-01-01T00:00:00.000Z'),
 		images: []
 	};
 
@@ -82,7 +108,13 @@ describe('GET /admin/stores/:id/products', () => {
 
 		const body = await res.json();
 
-		expect(body.products).toEqual([productRow]);
+		expect(body.products).toEqual([
+			{
+				...productRow,
+				createdAt: '2026-01-01T00:00:00.000Z',
+				updatedAt: '2026-01-01T00:00:00.000Z'
+			}
+		]);
 		expect(findUnique).toHaveBeenCalledWith({ where: { id: 'store-1' } });
 	});
 });
