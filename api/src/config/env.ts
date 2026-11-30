@@ -7,10 +7,9 @@ const envSchema = z.object({
 	JWT_SECRET: z.string(),
 	LOOPS_API_KEY: z.string().optional(),
 	POSTHOG_API_KEY: z.string().optional(),
-	CLOUDINARY_CLOUD_NAME: z.string().optional(),
-	CLOUDINARY_API_KEY: z.string().optional(),
-	CLOUDINARY_API_SECRET: z.string().optional(),
-	PUBLIC_URL: z.string().optional(),
+	CLOUDINARY_CLOUD_NAME: z.string(),
+	CLOUDINARY_API_KEY: z.string(),
+	CLOUDINARY_API_SECRET: z.string(),
 	SENTRY_DSN: z.string().optional(),
 	APPLE_CLIENT_ID: z.string().optional(),
 	APPLE_BUNDLE_IDS: z
@@ -36,7 +35,6 @@ const envSchema = z.object({
 		.enum(['true', 'false'])
 		.default('false')
 		.transform(v => v === 'true'),
-	PUSH_OUTBOX_KEY: z.string().optional(),
 	LOG_LEVEL: z
 		.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal'])
 		.default('info'),
@@ -51,14 +49,6 @@ const envSchema = z.object({
 
 export const env = envSchema.parse(Bun.env);
 
-if (env.NODE_ENV === 'production') {
-	if (env.RATE_LIMIT_DISABLED || env.PUSH_OUTBOX_KEY) {
-		throw new Error(
-			'RATE_LIMIT_DISABLED and PUSH_OUTBOX_KEY cannot be used in production'
-		);
-	}
-
-	if (!env.CLOUDINARY_CLOUD_NAME) {
-		throw new Error('Cloudinary must be configured in production');
-	}
+if (env.NODE_ENV === 'production' && env.RATE_LIMIT_DISABLED) {
+	throw new Error('RATE_LIMIT_DISABLED cannot be used in production');
 }

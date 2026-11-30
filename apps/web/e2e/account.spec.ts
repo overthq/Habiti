@@ -9,7 +9,7 @@ test('lists orders and confirms a pickup', async ({ page }) => {
 	await page.goto('/orders');
 	await expect(
 		page.getByRole('link', { name: new RegExp(store.name) })
-	).toHaveCount(3);
+	).toHaveCount(4);
 
 	await page.goto(`/orders/${orders.readyForPickup.id}`);
 	await expect(page.getByText('Your order is ready for pickup.')).toBeVisible();
@@ -41,7 +41,7 @@ test('updates the profile name', async ({ page }) => {
 });
 
 test('removes a saved card', async ({ page }) => {
-	const { shopper, card } = scenario('shopperWithSavedCard');
+	const { shopper, card } = scenario('shopperWithCards');
 
 	await page.goto('/');
 	await signIn(page, shopper.email);

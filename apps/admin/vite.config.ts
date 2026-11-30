@@ -11,10 +11,7 @@ const config = defineConfig({
 	resolve: { tsconfigPaths: true },
 	plugins: [
 		devtools(),
-		cloudflare({
-			viteEnvironment: { name: 'ssr' },
-			inspectorPort: process.env.WORKER_INSPECTOR === 'off' ? false : 9230
-		}),
+		cloudflare({ viteEnvironment: { name: 'ssr' } }),
 		tailwindcss(),
 		tanstackStart(),
 		viteReact()

@@ -2,105 +2,84 @@ import { $ } from 'bun';
 import { readdirSync } from 'fs';
 import path from 'path';
 
-import { urls } from '../../../e2e/ports';
-import { maestroVars, serveVerificationCodes } from './maestro';
+import prisma from '../../../api/src/config/prisma';
+import { scenarios, verificationCode } from '../../../api/src/test/factories';
 
-const ROOT = path.resolve(import.meta.dir, '../../..');
-const API_DIR = path.join(ROOT, 'api');
-const FLOWS_DIR = path.join(import.meta.dir, 'flows');
-const ARTIFACTS = path.join(ROOT, '.e2e-artifacts/dashboard');
+const FLOWS = path.join(import.meta.dir, 'flows');
+const ARTIFACTS = path.resolve(
+	import.meta.dir,
+	'../../../.e2e-artifacts/dashboard'
+);
 
-const REQUIRED = [
-	['api', `${urls.api}/health/live`],
-	['paystack', `${urls.paystack}/health`],
-	['metro', `${urls.metro}/status`]
-] as const;
+// The `__expo_disable_*` params turn off the dev client's onboarding, its
+// floating tools button (which sits over header buttons) and its launch menu.
+const DEV_CLIENT_LINK = `exp+habiti-dashboard://expo-development-client/?__expo_url=${encodeURIComponent('http://localhost:8182')}&__expo_disable_onboarding=1&__expo_disable_fab=1&__expo_disable_auto_launch=1`;
 
-for (const [name, url] of REQUIRED) {
-	const up = await fetch(url, { signal: AbortSignal.timeout(2_000) })
-		.then(res => res.ok)
-		.catch(() => false);
+for (const url of [
+	'http://localhost:4100/health/live',
+	'http://localhost:4110/health',
+	'http://localhost:8182/status'
+]) {
+	const up = await fetch(url).then(
+		res => res.ok,
+		() => false
+	);
 
 	if (!up) {
-		console.error(
-			`${name} is not running at ${url}. Start it with \`bun stack --e2e\`.`
-		);
+		console.error(`${url} is down. Start the stack with \`bun stack --e2e\`.`);
 		process.exit(1);
 	}
 }
 
-const flatten = (value: unknown, prefix = ''): Record<string, string> => {
-	if (value === null || value === undefined) return {};
+const flatten = (value: object, prefix = ''): [string, unknown][] =>
+	Object.entries(value).flatMap(([key, child]) => {
+		const name = `${prefix}${key.toUpperCase()}`;
 
-	if (typeof value !== 'object') {
-		return { [prefix]: String(value) };
-	}
-
-	return Object.entries(value).reduce<Record<string, string>>(
-		(vars, [key, child]) => ({
-			...vars,
-			...flatten(
-				child,
-				prefix ? `${prefix}_${key.toUpperCase()}` : key.toUpperCase()
-			)
-		}),
-		{}
-	);
-};
-
-const buildScenario = async (name: string) => {
-	const output = await $`bun run --silent e2e scenario ${name}`
-		.cwd(API_DIR)
-		.text();
-	const line = output.split('\n').find(l => l.startsWith('E2E_RESULT '));
-
-	if (!line) throw new Error(`Scenario ${name} printed no result:\n${output}`);
-
-	return flatten(JSON.parse(line.slice('E2E_RESULT '.length)));
-};
+		return child && typeof child === 'object'
+			? flatten(child, `${name}_`)
+			: [[name, child] as [string, unknown]];
+	});
 
 const filters = process.argv.slice(2);
-const flows = readdirSync(FLOWS_DIR)
-	.filter(f => f.endsWith('.yaml'))
-	.filter(f => filters.length === 0 || filters.some(word => f.includes(word)))
-	.sort();
+const flows = readdirSync(FLOWS).filter(
+	flow => !filters.length || filters.some(word => flow.includes(word))
+);
 
-if (flows.length === 0) {
-	console.error(`No flows match ${filters.join(', ')}`);
-	process.exit(1);
-}
+// Maestro flows cannot run commands, so verification-code.js fetches from here.
+Bun.serve({
+	port: 4120,
+	hostname: '127.0.0.1',
+	fetch: async req =>
+		new Response(
+			await verificationCode(new URL(req.url).searchParams.get('email') ?? '')
+		)
+});
 
-await $`bun run db:reset:e2e`.cwd(API_DIR).quiet();
-
-const codes = serveVerificationCodes();
 const failures: string[] = [];
 
 for (const flow of flows) {
-	const file = path.join(FLOWS_DIR, flow);
-	const header = (await Bun.file(file).text()).split('\n')[0];
-	const scenarioName = header.match(/^# scenario: (\w+)/)?.[1];
-	const vars = scenarioName ? await buildScenario(scenarioName) : {};
-	const name = flow.replace(/\.yaml$/, '');
+	const file = path.join(FLOWS, flow);
+	const name = (await Bun.file(file).text()).match(/^# scenario: (\w+)/)?.[1];
 
-	console.log(`\n▸ ${name}${scenarioName ? ` (${scenarioName})` : ''}`);
+	if (!name || !(name in scenarios)) {
+		throw new Error(`${flow} must start with "# scenario: <name>"`);
+	}
 
-	const envArgs = Object.entries({ ...maestroVars, ...vars }).flatMap(
-		([k, v]) => ['-e', `${k}=${v}`]
-	);
-	const result =
-		await $`maestro test ${envArgs} --test-output-dir ${path.join(ARTIFACTS, name)} --format junit --output ${path.join(ARTIFACTS, `${name}.xml`)} ${file}`
-			.cwd(import.meta.dir)
-			.nothrow();
+	console.log(`\n▸ ${flow} (${name})`);
 
-	if (result.exitCode !== 0) failures.push(name);
+	const state = await scenarios[name as keyof typeof scenarios](prisma);
+	const vars = flatten({ ...state, dev_client_link: DEV_CLIENT_LINK });
+	const args = vars.flatMap(([key, value]) => ['-e', `${key}=${value}`]);
+	const { exitCode } =
+		await $`maestro test ${args} --test-output-dir ${path.join(ARTIFACTS, flow)} ${file}`.nothrow();
+
+	if (exitCode !== 0) failures.push(flow);
 }
 
-codes.stop();
-
 console.log(
-	failures.length === 0
-		? `\nAll ${flows.length} flows passed.`
-		: `\n${failures.length} of ${flows.length} flows failed: ${failures.join(', ')}\nScreenshots and logs: ${ARTIFACTS}`
+	failures.length
+		? `\nFailed: ${failures.join(', ')}\nScreenshots and logs: ${ARTIFACTS}`
+		: `\nAll ${flows.length} flows passed.`
 );
 
-process.exit(failures.length === 0 ? 0 : 1);
+process.exit(failures.length ? 1 : 0);

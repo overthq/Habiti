@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, outbox, scenario, signIn, test } from './fixtures';
+import { expect, scenario, signIn, test } from './fixtures';
 
 const openCheckout = async (page: Page, storeName: string) => {
 	await page.goto('/cart');
@@ -40,21 +40,12 @@ test('pays with a new card @mobile', async ({ page }) => {
 	await expect(page.getByText(products[0].name)).toBeVisible();
 	await expectPaid(page);
 
-	const orderId = page.url().split('/').pop();
-	await expect
-		.poll(() =>
-			outbox().some(
-				m => m.data.type === 'NEW_ORDER' && m.data.orderId === orderId
-			)
-		)
-		.toBe(true);
-
 	await page.goto('/profile/settings');
 	await expect(page.getByText('visa *4081')).toBeVisible();
 });
 
 test('pays with a saved card', async ({ page }) => {
-	const { shopper, store, card } = scenario('shopperWithSavedCard');
+	const { shopper, store, card } = scenario('shopperWithCards');
 
 	await page.goto('/');
 	await signIn(page, shopper.email);
@@ -69,14 +60,16 @@ test('pays with a saved card', async ({ page }) => {
 });
 
 test('recovers from a declined saved card', async ({ page }) => {
-	const { shopper, store, card } = scenario('shopperWithDecliningCard');
+	const { shopper, store, decliningCard } = scenario('shopperWithCards');
 
 	await page.goto('/');
 	await signIn(page, shopper.email);
 	await openCheckout(page, store.name);
 
 	await page.getByRole('combobox').click();
-	await page.getByRole('option', { name: `Visa *${card.last4}` }).click();
+	await page
+		.getByRole('option', { name: `Visa *${decliningCard.last4}` })
+		.click();
 	await page.getByRole('button', { name: 'Place Order' }).click();
 
 	await expect(page).toHaveURL(/\/orders\/[\w-]+$/, { timeout: 15_000 });
@@ -89,11 +82,11 @@ test('recovers from a declined saved card', async ({ page }) => {
 });
 
 test('completes payment for an unpaid order', async ({ page }) => {
-	const { shopper, order } = scenario('shopperWithUnpaidOrder');
+	const { shopper, orders } = scenario('storeWithOrders');
 
 	await page.goto('/');
 	await signIn(page, shopper.email);
-	await page.goto(`/orders/${order.id}`);
+	await page.goto(`/orders/${orders.unpaid.id}`);
 	await expect(page.getByText('Payment Pending')).toBeVisible();
 
 	await payInPopup(page, () =>

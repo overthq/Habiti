@@ -1,4 +1,7 @@
 appId: app.habiti.dashboard.dev
 ---
 - runFlow: verify.yaml
+- extendedWaitUntil:
+    visible: Select store
+    timeout: 15000
 - tapOn: ${STORE_NAME}
