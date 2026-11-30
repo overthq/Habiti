@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import type { Address, StoreWithImage } from '@habiti/data';
+import type { Address, Store } from '@habiti/data';
 
 import { formatNaira } from '@/utils/currency';
 import { formatDate } from '@/utils/date';
@@ -13,7 +13,7 @@ interface StoreItem {
 }
 
 interface StoreItemsCardProps {
-	store: StoreWithImage;
+	store: Store;
 	createdAt: string;
 	items: StoreItem[];
 	pickupAddress?: Address;
