@@ -9,7 +9,6 @@ appId: app.habiti.dashboard.dev
 - tapOn: Payout Account
 - tapOn: Add payout account
 
-# The fake Paystack resolves any 10-digit number except 0000000000
 - tapOn: Search banks
 - inputText: Zenith
 - tapOn: Zenith Bank

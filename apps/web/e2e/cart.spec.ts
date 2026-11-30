@@ -35,13 +35,20 @@ test('carries a quantity change straight into checkout', async ({ page }) => {
 		})
 	).toBeVisible();
 
-	// Quantity changes are batched and sent after a pause, so leaving at once
-	// is the case that can lose them.
+	await page.route('**/carts/*/products/*', async route => {
+		await new Promise(resolve => setTimeout(resolve, 1_000));
+		await route.continue();
+	});
+
 	await cart
 		.getByRole('listitem', { name: sneakers.name })
 		.getByRole('button', { name: 'Increase quantity' })
 		.click();
 	await cart.getByRole('link', { name: 'Checkout' }).click();
+
+	const placeOrder = page.getByRole('button', { name: 'Place order' });
+	await expect(placeOrder).toBeDisabled();
+	await expect(placeOrder).toBeEnabled();
 
 	const total = formatNaira(sneakers.unitPrice * 2);
 	await expect(page.getByText(total, { exact: true }).first()).toBeVisible();

@@ -11,9 +11,5 @@ appId: app.habiti.dashboard.dev
     file: verification-code.js
     env:
       EMAIL: ${EMAIL}
-      CODES_URL: ${CODES_URL}
 - inputText: ${output.code}
 - tapOn: Verify
-- extendedWaitUntil:
-    visible: Select store
-    timeout: 15000

@@ -9,18 +9,15 @@ test('lists orders and confirms a pickup', async ({ page }) => {
 	await page.goto('/orders');
 	await expect(
 		page.getByRole('link', { name: new RegExp(store.name) })
-	).toHaveCount(3);
+	).toHaveCount(4);
 
 	await page.goto(`/orders/${orders.readyForPickup.id}`);
 	await expect(page.getByText('Your order is ready for pickup.')).toBeVisible();
 	await page.getByRole('button', { name: 'Confirm pickup' }).click();
 
-	await expect(async () => {
-		await page.reload();
-		await expect(page.getByText('Your order is ready for pickup.')).toHaveCount(
-			0
-		);
-	}).toPass({ timeout: 10_000 });
+	await expect(page.getByText('Your order is ready for pickup.')).toHaveCount(
+		0
+	);
 });
 
 test('updates the profile name', async ({ page }) => {
@@ -41,7 +38,7 @@ test('updates the profile name', async ({ page }) => {
 });
 
 test('removes a saved card', async ({ page }) => {
-	const { shopper, card } = scenario('shopperWithSavedCard');
+	const { shopper, card } = scenario('shopperWithCards');
 
 	await page.goto('/');
 	await signIn(page, shopper.email);
@@ -73,6 +70,9 @@ test('deletes the account', async ({ page }) => {
 		.click();
 
 	await expect(page.getByText('Your account has been deleted')).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Trending stores' })
+	).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Sign in' }).click();

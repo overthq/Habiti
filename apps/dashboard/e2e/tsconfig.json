@@ -1,4 +1,10 @@
 {
-	"extends": "../../../tsconfig.json",
+	"extends": "../../../api/tsconfig.json",
+	"compilerOptions": {
+		"noEmit": true,
+		"composite": false,
+		"rootDir": "../../..",
+		"types": ["bun"]
+	},
 	"include": ["."]
 }

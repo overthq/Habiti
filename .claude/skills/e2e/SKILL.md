@@ -5,18 +5,19 @@ description: Write, run or debug end-to-end tests (Playwright for the consumer w
 
 # End-to-end tests
 
-Suites run against the e2e stack: the API, fake Paystack, web, admin and dashboard Metro, on the `habiti_e2e` database and Redis DB 1. The root `.env.e2e` configures every app in it, with machine-specific overrides in `.env.e2e.local`. Change a port in `.env.e2e` and nowhere else: scripts read the ports through `e2e/ports.ts`. `bun stack --e2e` runs it in Rex; `bun stack status --e2e` and `bun stack logs <service> --e2e` read it.
+Suites run against the e2e stack: the API, fakes, web and dashboard Metro, on the `habiti_e2e` database and Redis DB 1. The root `.env.e2e` configures it, with machine-specific overrides in `.env.e2e.local`. `bun stack --e2e` runs it in Rex; read a service with `rex capture -s "Habiti E2E" -w api --trim`. After a schema change, run `bun run --cwd api db:migrate:e2e`.
 
 ## State
 
-Each test builds fresh rows with a **scenario** from `scenarios` in `api/src/test/factories.ts`, then acts and asserts through the UI. Tests share one database and run in parallel, so they never depend on seeded rows or on each other.
+Each test builds fresh rows with a **scenario** from `scenarios` in `api/src/test/factories.ts`, then acts and asserts through the UI. Tests share one database, which is never wiped, and run in parallel, so they never depend on each other.
 
-- Needs state no scenario gives? Add a scenario there, built from the factory functions, so money moves through the ledger. Add its type to `Scenarios` in `apps/web/e2e/fixtures.ts`.
-- Playwright: `scenario('name')`, `outbox()` and `verificationCode(email)` from `apps/web/e2e/fixtures.ts`. `signIn` reads the code for you.
-- Maestro: put `# scenario: name` on a flow's first line. `apps/dashboard/e2e/run.ts` passes the result as variables: `merchant.email` → `${MERCHANT_EMAIL}`, `products[0].name` → `${PRODUCTS_0_NAME}`. To type a sign-in code, use the `verification-code.js` script the way `subflows/verify.yaml` does. The runner serves the codes and passes `${CODES_URL}` and `${DEV_CLIENT_LINK}` to every flow (`maestro.ts`), so flows run through `bun run e2e`, not bare `maestro test`.
-- `bun run --cwd api e2e scenario <name>`, `e2e outbox` and `e2e otp <email>` do the same from a shell, printing JSON on the `E2E_RESULT ` line.
+- Needs state no scenario gives? Add a scenario there, built from the factory functions, so money moves through the ledger. Add any new key to `Scenario` in `apps/web/e2e/fixtures.ts`.
+- A shopper with a saved card checks out with it by default: use `shopperWithCart` to pay with a new card and `shopperWithCards` for saved ones.
+- Playwright: `scenario('name')`, `verificationCode(email)` and `signIn` from `apps/web/e2e/fixtures.ts`.
+- Maestro: put `# scenario: name` on a flow's first line. `apps/dashboard/e2e/run.ts` passes the result as variables: `merchant.email` → `${MERCHANT_EMAIL}`, `products[0].name` → `${PRODUCTS_0_NAME}`. It also serves sign-in codes, so run flows through it, not bare `maestro test`.
+- `bun run --cwd api e2e scenario <name>` and `e2e otp <email>` do the same from a shell.
 
-Fake Paystack behaviour to build on: new cards pay on its hosted checkout page (a popup on web) with Pay and Decline buttons; saved cards whose code contains `decline` are declined; account `0000000000` fails to resolve; payouts to accounts starting `999` fail. Push notifications land in the outbox instead of Expo.
+The fakes (`api/src/test/fakes.ts`) pay new cards on a hosted checkout page (a popup on web) with a Pay button, and decline saved cards whose code contains `decline`.
 
 ## Locators
 
@@ -44,4 +45,4 @@ To see what is on screen:
 - One web spec: `cd apps/web && bunx playwright test e2e/cart.spec.ts`. Flakiness: add `--repeat-each=3`.
 - One dashboard flow: `bun run --cwd apps/dashboard e2e <word in file name>`.
 - Failures leave traces, screenshots and Maestro logs in `.e2e-artifacts/`.
-- A failure is a finding until shown otherwise. Read the screenshot and the API logs (`bun stack logs api --e2e`) before changing the test. Fix app bugs in the app, then keep the test strict.
+- A failure is a finding until shown otherwise. Read the screenshot and the API logs (`rex capture -s "Habiti E2E" -w api`) before changing the test. Fix app bugs in the app, then keep the test strict.

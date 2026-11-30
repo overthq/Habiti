@@ -5,48 +5,35 @@ import {
 	AccountKind,
 	LedgerReason,
 	OrderStatus,
-	ProductStatus,
-	PushTokenType
+	ProductStatus
 } from '../generated/prisma/client';
 import type { PrismaClient } from '../config/prisma';
 import { moveMoney } from '../core/data/ledger';
 import * as OrderData from '../core/data/orders';
-import { storeImage } from '../utils/upload';
+import { getEmailCacheKey } from '../core/logic/auth';
+import redis from '../config/redis';
 
-const SAMPLE_PNG = Buffer.from(
-	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN4+P//fwAJhAPm5DGFMwAAAABJRU5ErkJggg==',
-	'base64'
-);
-
-let sampleImage: ReturnType<typeof storeImage> | undefined;
-
-const getSampleImage = () =>
-	(sampleImage ??= storeImage(SAMPLE_PNG, 'image/png'));
+const SAMPLE_IMAGE =
+	'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN4+P//fwAJhAPm5DGFMwAAAABJRU5ErkJggg==';
 
 const suffix = () => randomUUID().slice(0, 8);
 
-export const e2eEmail = (name: string) =>
+const e2eEmail = (name: string) =>
 	`${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${suffix()}@e2e.habiti.test`;
 
-export const createUser = (
-	prisma: PrismaClient,
-	input: { name?: string; email?: string } = {}
-) => {
+const createUser = (prisma: PrismaClient, input: { name?: string } = {}) => {
 	const name = input.name ?? 'Test Shopper';
 
 	return prisma.user.create({
-		data: { name, email: input.email ?? e2eEmail(name) }
+		data: { name, email: e2eEmail(name) }
 	});
 };
 
-export const createStore = async (
-	prisma: PrismaClient,
-	input: { managerId: string; name?: string; description?: string }
-) => {
-	const store = await prisma.store.create({
+const createStore = (prisma: PrismaClient, input: { managerId: string }) =>
+	prisma.store.create({
 		data: {
-			name: input.name ?? `Store ${suffix()}`,
-			description: input.description ?? 'A store created for testing.',
+			name: `Store ${suffix()}`,
+			description: 'A store created for testing.',
 			managers: { create: { managerId: input.managerId } },
 			addresses: {
 				create: {
@@ -60,32 +47,12 @@ export const createStore = async (
 		}
 	});
 
-	await prisma.userPushToken.upsert({
-		where: {
-			userId_token: {
-				userId: input.managerId,
-				token: `ExponentPushToken[e2e-${input.managerId}]`
-			}
-		},
-		update: {},
-		create: {
-			userId: input.managerId,
-			token: `ExponentPushToken[e2e-${input.managerId}]`,
-			type: PushTokenType.Merchant
-		}
-	});
-
-	return store;
-};
-
-export const createProduct = async (
+const createProduct = (
 	prisma: PrismaClient,
 	input: {
 		storeId: string;
-		name?: string;
-		description?: string;
+		name: string;
 		unitPrice?: number;
-		quantity?: number;
 		status?: ProductStatus;
 		options?: Record<string, string[]>;
 		categoryIds?: string[];
@@ -94,14 +61,14 @@ export const createProduct = async (
 	prisma.product.create({
 		data: {
 			storeId: input.storeId,
-			name: input.name ?? `Product ${suffix()}`,
-			description: input.description ?? 'A product created for testing.',
+			name: input.name,
+			description: 'A product created for testing.',
 			unitPrice: input.unitPrice ?? 500_000,
-			quantity: input.quantity ?? 10,
+			quantity: 10,
 			status: input.status ?? ProductStatus.Active,
 			images: {
 				create: {
-					path: (await getSampleImage()).url,
+					path: SAMPLE_IMAGE,
 					publicId: `e2e-${suffix()}`
 				}
 			},
@@ -117,20 +84,17 @@ export const createProduct = async (
 		}
 	});
 
-export const createCategory = (
+const createCategory = (
 	prisma: PrismaClient,
-	input: { storeId: string; name?: string }
-) =>
-	prisma.storeProductCategory.create({
-		data: { storeId: input.storeId, name: input.name ?? `Category ${suffix()}` }
-	});
+	data: { storeId: string; name: string }
+) => prisma.storeProductCategory.create({ data });
 
-export const createCart = (
+const createCart = (
 	prisma: PrismaClient,
 	input: {
 		userId: string;
 		storeId: string;
-		items: { productId: string; quantity?: number }[];
+		productIds: string[];
 	}
 ) =>
 	prisma.cart.create({
@@ -138,15 +102,12 @@ export const createCart = (
 			userId: input.userId,
 			storeId: input.storeId,
 			products: {
-				create: input.items.map(item => ({
-					productId: item.productId,
-					quantity: item.quantity ?? 1
-				}))
+				create: input.productIds.map(productId => ({ productId, quantity: 1 }))
 			}
 		}
 	});
 
-export const createCard = (
+const createCard = (
 	prisma: PrismaClient,
 	input: { userId: string; email: string; declines?: boolean }
 ) =>
@@ -166,40 +127,16 @@ export const createCard = (
 		}
 	});
 
-export const createAddress = (
-	prisma: PrismaClient,
-	input: { userId: string; name?: string }
-) =>
-	prisma.address.create({
-		data: {
-			userId: input.userId,
-			name: input.name ?? 'Home',
-			line1: '4 Bourdillon Road',
-			city: 'Ikoyi',
-			state: 'Lagos',
-			country: 'Nigeria'
-		}
-	});
-
-export const createOrder = async (
+const createOrder = async (
 	prisma: PrismaClient,
 	input: {
 		userId: string;
 		storeId: string;
-		products: (
-			| { id: string; unitPrice: number }
-			| { product: { id: string; unitPrice: number }; quantity: number }
-		)[];
+		products: { id: string; unitPrice: number }[];
 		status?: OrderStatus;
 	}
 ) => {
-	const lines = input.products.map(item =>
-		'product' in item ? item : { product: item, quantity: 1 }
-	);
-	const total = lines.reduce(
-		(sum, line) => sum + line.product.unitPrice * line.quantity,
-		0
-	);
+	const total = input.products.reduce((sum, p) => sum + p.unitPrice, 0);
 	const paid = input.status !== OrderStatus.PaymentPending;
 
 	const order = await OrderData.createOrder(prisma, {
@@ -210,11 +147,11 @@ export const createOrder = async (
 	});
 
 	await prisma.orderProduct.createMany({
-		data: lines.map(line => ({
+		data: input.products.map(product => ({
 			orderId: order.id,
-			productId: line.product.id,
-			unitPrice: line.product.unitPrice,
-			quantity: line.quantity
+			productId: product.id,
+			unitPrice: product.unitPrice,
+			quantity: 1
 		}))
 	});
 
@@ -237,7 +174,7 @@ export const createOrder = async (
 	});
 };
 
-export const fundStore = (
+const fundStore = (
 	prisma: PrismaClient,
 	input: { storeId: string; amount: number }
 ) =>
@@ -252,36 +189,47 @@ export const fundStore = (
 		})
 	);
 
-export const createPayoutAccount = (
+const createPayoutAccount = (
 	prisma: PrismaClient,
-	input: { storeId: string; accountNumber?: string }
+	input: { storeId: string }
 ) =>
 	prisma.storePayoutAccount.create({
 		data: {
 			storeId: input.storeId,
-			accountNumber: input.accountNumber ?? '0123456789',
+			accountNumber: '0123456789',
 			bankCode: '058',
 			bankName: 'Guaranty Trust Bank',
 			accountName: 'E2E TEST ACCOUNT',
-			recipientRef: `RCP_${input.accountNumber?.startsWith('999') ? 'fail_' : ''}${suffix()}`,
+			recipientRef: `RCP_${suffix()}`,
 			isDefault: true,
 			verifiedAt: new Date()
 		}
 	});
 
-export const createAdmin = async (
-	prisma: PrismaClient,
-	input: { email?: string; password?: string; name?: string } = {}
-) =>
-	prisma.admin.create({
-		data: {
-			name: input.name ?? 'Test Admin',
-			email: input.email ?? e2eEmail('admin'),
-			passwordHash: await argon2.hash(input.password ?? 'password')
-		}
-	});
+export const verificationCode = async (email: string) => {
+	for (let i = 0; i < 50; i++) {
+		const code = await redis.get(getEmailCacheKey(email));
+		if (code) return code;
+		await Bun.sleep(200);
+	}
+
+	throw new Error(`No verification code for ${email}`);
+};
 
 export const scenarios = {
+	admin: async (prisma: PrismaClient) => {
+		const password = 'password';
+		const admin = await prisma.admin.create({
+			data: {
+				name: 'Test Admin',
+				email: e2eEmail('admin'),
+				passwordHash: await argon2.hash(password)
+			}
+		});
+
+		return { email: admin.email, password };
+	},
+
 	merchant: async (prisma: PrismaClient) => {
 		const merchant = await createUser(prisma, { name: 'Test Merchant' });
 		const store = await createStore(prisma, { managerId: merchant.id });
@@ -325,52 +273,35 @@ export const scenarios = {
 		const cart = await createCart(prisma, {
 			userId: shopper.id,
 			storeId: store.id,
-			items: [{ productId: products[0].id }, { productId: products[1].id }]
+			productIds: [products[0].id, products[1].id]
 		});
 
 		return { merchant, store, products, shopper, cart };
 	},
 
-	shopperWithSavedCard: async (prisma: PrismaClient) => {
-		const result = await scenarios.shopperWithCart(prisma);
-		const card = await createCard(prisma, {
-			userId: result.shopper.id,
-			email: result.shopper.email!
-		});
-
-		return { ...result, card };
-	},
-
-	shopperWithDecliningCard: async (prisma: PrismaClient) => {
-		const result = await scenarios.shopperWithCart(prisma);
-		const card = await createCard(prisma, {
-			userId: result.shopper.id,
-			email: result.shopper.email!,
+	shopperWithCards: async (prisma: PrismaClient) => {
+		const state = await scenarios.shopperWithCart(prisma);
+		const owner = { userId: state.shopper.id, email: state.shopper.email! };
+		const card = await createCard(prisma, owner);
+		const decliningCard = await createCard(prisma, {
+			...owner,
 			declines: true
 		});
 
-		return { ...result, card };
-	},
-
-	shopperWithUnpaidOrder: async (prisma: PrismaClient) => {
-		const { merchant, store, products } =
-			await scenarios.storeWithProducts(prisma);
-		const shopper = await createUser(prisma);
-		const order = await createOrder(prisma, {
-			userId: shopper.id,
-			storeId: store.id,
-			products: [products[1]],
-			status: OrderStatus.PaymentPending
-		});
-
-		return { merchant, store, products, shopper, order };
+		return { ...state, card, decliningCard };
 	},
 
 	storeWithOrders: async (prisma: PrismaClient) => {
 		const { merchant, store, products } =
 			await scenarios.storeWithProducts(prisma);
 		const shopper = await createUser(prisma, { name: 'Ada Obi' });
-		const [pending, readyForPickup, completed] = [
+		const [unpaid, pending, readyForPickup, completed] = [
+			await createOrder(prisma, {
+				userId: shopper.id,
+				storeId: store.id,
+				products: [products[1]],
+				status: OrderStatus.PaymentPending
+			}),
 			await createOrder(prisma, {
 				userId: shopper.id,
 				storeId: store.id,
@@ -395,7 +326,7 @@ export const scenarios = {
 			store,
 			products,
 			shopper,
-			orders: { pending, readyForPickup, completed }
+			orders: { unpaid, pending, readyForPickup, completed }
 		};
 	},
 
@@ -409,5 +340,3 @@ export const scenarios = {
 		return { merchant, store, payoutAccount };
 	}
 };
-
-export type ScenarioName = keyof typeof scenarios;

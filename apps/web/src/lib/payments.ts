@@ -12,7 +12,6 @@ import { pollUntil } from '@/lib/poll';
 type CheckoutSession = { access_code: string; authorization_url: string };
 
 export const openPaystackPopup = async (session: CheckoutSession) => {
-	// The fake Paystack has no inline script, only a hosted checkout page.
 	if (env.paystackHostedCheckout) {
 		window.open(session.authorization_url, 'paystack-checkout', 'popup');
 		return;

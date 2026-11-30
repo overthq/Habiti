@@ -56,6 +56,7 @@ export const useUpdateCartProductQuantityMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
+		mutationKey: ['update-cart'],
 		mutationFn: (body: {
 			cartId: string;
 			productId: string;
@@ -69,10 +70,11 @@ export const useUpdateCartProductQuantityMutation = () => {
 		},
 		onSuccess: data => {
 			queryClient.invalidateQueries({
-				queryKey: ['carts', data.cartProduct.cartId]
-			});
-			queryClient.invalidateQueries({
 				queryKey: ['products', data.cartProduct.productId]
+			});
+
+			return queryClient.invalidateQueries({
+				queryKey: ['carts', data.cartProduct.cartId]
 			});
 		}
 	});
@@ -137,9 +139,7 @@ export const useVerifyCodeMutation = () => {
 			logIn({ accessToken });
 			toggleAuthModal();
 			// The guest's anonymous data was merged into the account
-			// server-side; refetch everything under the new identity. The
-			// session itself is already fresh, and refetching it would rotate
-			// the refresh cookie for nothing.
+			// server-side; refetch everything under the new identity.
 			await queryClient.invalidateQueries({
 				predicate: query => query.queryKey[0] !== 'auth'
 			});
@@ -171,8 +171,6 @@ export const useLogoutMutation = () => {
 	return useMutation({
 		mutationFn: performLogout,
 		onSettled: () =>
-			// Reset rather than remove, so mounted queries (like the current user
-			// in the nav) refetch under the new guest session.
 			queryClient.resetQueries({
 				predicate: query => query.queryKey[0] !== 'auth'
 			})

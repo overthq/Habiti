@@ -1,4 +1,5 @@
 import React from 'react';
+import { useIsMutating } from '@tanstack/react-query';
 
 import {
 	useCreateOrderMutation,
@@ -46,6 +47,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({
 		useUpdateCartProductQuantityMutation();
 
 	const createOrderMutation = useCreateOrderMutation();
+	const isCartUpdating = useIsMutating({ mutationKey: ['update-cart'] }) > 0;
 	const { toggleAuthModal } = useAuthStore();
 
 	const { defaultCard, setPreference } = usePreferenceStore();
@@ -72,12 +74,12 @@ export const CartProvider: React.FC<CartProviderProps> = ({
 	const disabled = React.useMemo(() => {
 		return (
 			anyCartProductIsOverQuantity ||
-			updateCartProductQuantityMutation.isPending ||
+			isCartUpdating ||
 			createOrderMutation.isPending ||
 			pendingUpdatesRef.current.size > 0
 		);
 	}, [
-		updateCartProductQuantityMutation.isPending,
+		isCartUpdating,
 		createOrderMutation.isPending,
 		anyCartProductIsOverQuantity
 	]);

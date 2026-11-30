@@ -229,7 +229,6 @@ export const verifyBankAccountBodySchema = z.object({
 
 export type VerifyBankAccountBody = z.infer<typeof verifyBankAccountBodySchema>;
 
-// The description is optional, and the dashboard sends an empty field as "".
 const categoryDescription = z
 	.string()
 	.optional()
