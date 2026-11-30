@@ -61,6 +61,9 @@ import type {
 	TransactionDetail,
 	TransactionFilters,
 	UpdateCurrentUserBody,
+	UpdateEmailBody,
+	UpdateEmailResponse,
+	ConfirmUpdateEmailBody,
 	UpdateOrderBody,
 	UpdateProductBody,
 	UpdateProductCategoriesBody,
@@ -274,6 +277,29 @@ export const getCurrentUser = async () => {
 
 export const updateCurrentUser = async (body: UpdateCurrentUserBody) => {
 	const { data } = await api.put<{ user: CurrentUser }>('/users/current', body);
+	return data;
+};
+
+export const updateEmail = async (body: UpdateEmailBody) => {
+	const { data } = await api.post<UpdateEmailResponse>(
+		'/users/current/update-email',
+		body
+	);
+	return data;
+};
+
+export const confirmUpdateEmail = async (body: ConfirmUpdateEmailBody) => {
+	const { data } = await api.post<UpdateEmailResponse>(
+		'/users/current/update-email/confirm',
+		body
+	);
+	return data;
+};
+
+export const resendUpdateEmailCode = async () => {
+	const { data } = await api.post<UpdateEmailResponse>(
+		'/users/current/update-email/resend'
+	);
 	return data;
 };
 

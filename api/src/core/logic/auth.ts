@@ -585,7 +585,7 @@ export const rotateAdminRefreshToken = async (
 
 // Utilities
 
-const generateCode = () => {
+export const generateCode = () => {
 	return Array.from(crypto.randomBytes(6))
 		.map(byte => byte % 10)
 		.join('');

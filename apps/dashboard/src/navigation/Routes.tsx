@@ -43,6 +43,7 @@ import ConfirmPayoutAccount from '../screens/ConfirmPayoutAccount';
 import Appearance from '../screens/Appearance';
 import ManageAccount from '../screens/ManageAccount';
 import EditProfile from '../screens/EditProfile';
+import UpdateEmail from '../screens/UpdateEmail';
 import Categories from '../screens/Categories';
 import EditStore from '../screens/EditStore';
 import Managers from '../screens/Managers';
@@ -416,6 +417,14 @@ const ProfileStackNavigator = () => (
 				options={{
 					headerBackButtonDisplayMode: 'minimal',
 					headerTitle: 'Edit Profile'
+				}}
+			/>
+			<ProfileStack.Screen
+				name='UpdateEmail'
+				component={UpdateEmail}
+				options={{
+					headerBackButtonDisplayMode: 'minimal',
+					headerTitle: 'Email'
 				}}
 			/>
 		</ProfileStack.Group>

@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import {
 	addToCart,
 	appleSignIn,
+	confirmUpdateEmail,
 	confirmUserOrderPickup,
 	createStore,
 	deleteCurrentUser,
@@ -13,9 +14,11 @@ import {
 	followStore,
 	login,
 	register,
+	resendUpdateEmailCode,
 	unfollowStore,
 	updateCartProductQuantity,
 	updateCurrentUser,
+	updateEmail,
 	verifyCode,
 	type AddToCartBody,
 	type AppleSignInBody,
@@ -204,6 +207,31 @@ export const useUpdateCurrentUserMutation = () => {
 		}
 	});
 };
+
+export const useUpdateEmailMutation = () =>
+	useMutation({ mutationFn: updateEmail });
+
+export const useConfirmUpdateEmailMutation = () => {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: confirmUpdateEmail,
+		onSuccess: ({ step }) => {
+			if (step !== 'done') return;
+
+			toast.success('Email updated. Other devices were signed out.');
+			return queryClient.invalidateQueries({ queryKey: ['users', 'current'] });
+		}
+	});
+};
+
+export const useResendUpdateEmailCodeMutation = () =>
+	useMutation({
+		mutationFn: resendUpdateEmailCode,
+		onSuccess: () => {
+			toast.success('Code sent');
+		}
+	});
 
 export const useDeleteCurrentUserMutation = () => {
 	const navigate = useNavigate();

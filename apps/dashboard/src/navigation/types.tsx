@@ -128,6 +128,7 @@ export type ProfileStackParamList = {
 	Appearance: undefined;
 	ManageAccount: undefined;
 	EditProfile: undefined;
+	UpdateEmail: { currentEmail: string | null };
 };
 
 export type ProductStackParamList = {

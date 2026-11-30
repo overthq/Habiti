@@ -72,6 +72,7 @@ export type ProfileStackParamList = {
 	'Profile.NotificationSettings': undefined;
 	'Profile.Appearance': undefined;
 	'Profile.AccountSettings': undefined;
+	'Profile.UpdateEmail': { currentEmail: string | null };
 };
 
 export type ProfileStackScreenProps<T extends keyof ProfileStackParamList> =

@@ -291,6 +291,14 @@ export const updateUserBodySchema = z.object({
 	name: z.string()
 });
 
+export const updateEmailBodySchema = z.object({
+	email: z.string().email()
+});
+
+export const confirmUpdateEmailBodySchema = z.object({
+	code: z.string()
+});
+
 export type UpdateUserBody = z.infer<typeof updateUserBodySchema>;
 
 export const authorizeCardBodySchema = z.object({

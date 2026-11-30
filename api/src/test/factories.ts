@@ -11,6 +11,7 @@ import type { PrismaClient } from '../config/prisma';
 import { moveMoney } from '../core/data/ledger';
 import * as OrderData from '../core/data/orders';
 import { getEmailCacheKey } from '../core/logic/auth';
+import { UPDATE_EMAIL_KEY_PREFIX } from '../core/logic/users';
 import redis from '../config/redis';
 
 const SAMPLE_IMAGE =
@@ -210,6 +211,12 @@ export const verificationCode = async (email: string) => {
 	for (let i = 0; i < 50; i++) {
 		const code = await redis.get(getEmailCacheKey(email));
 		if (code) return code;
+
+		for (const key of await redis.keys(`${UPDATE_EMAIL_KEY_PREFIX}*`)) {
+			const pending = JSON.parse((await redis.get(key)) ?? '{}');
+			if (pending.sentTo === email) return pending.code as string;
+		}
+
 		await Bun.sleep(200);
 	}
 

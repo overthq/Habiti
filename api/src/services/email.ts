@@ -5,17 +5,21 @@ import { instrument } from '../utils/instrument';
 import { rootLogger } from './logger';
 
 export enum EmailType {
-	NewAccount
+	NewAccount,
+	UpdateEmailCode,
+	EmailUpdated
 }
 
 const TransactionalIDByEmailType = {
-	[EmailType.NewAccount]: 'cmiqvjjve0jjd2a0i2ozhln4f'
+	[EmailType.NewAccount]: 'cmiqvjjve0jjd2a0i2ozhln4f',
+	[EmailType.UpdateEmailCode]: 'TODO',
+	[EmailType.EmailUpdated]: 'TODO'
 } as const;
 
 interface SendMailArgs {
 	emailType: EmailType;
 	email: string;
-	code: string;
+	code?: string;
 }
 
 export default class EmailService {
@@ -32,7 +36,7 @@ export default class EmailService {
 	}
 
 	public async sendMail(args: SendMailArgs) {
-		if (!this.loops) return;
+		if (!this.loops) return true;
 
 		try {
 			await instrument(
@@ -41,12 +45,14 @@ export default class EmailService {
 					this.loops!.sendTransactionalEmail({
 						transactionalId: TransactionalIDByEmailType[args.emailType],
 						email: args.email,
-						dataVariables: {
-							verification_code: args.code
-						}
+						...(args.code && {
+							dataVariables: { verification_code: args.code }
+						})
 					}),
 				{ op: 'sendTransactionalEmail', emailType: args.emailType }
 			);
+
+			return true;
 		} catch (error) {
 			rootLogger.error(
 				{ err: error, email: args.email, emailType: args.emailType },
@@ -54,6 +60,7 @@ export default class EmailService {
 			);
 			// Swallow — not the auth flow's job to fail because email delivery
 			// stuttered.
+			return false;
 		}
 	}
 }

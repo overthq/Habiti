@@ -428,6 +428,18 @@ export interface UpdateCurrentUserBody {
 	name: string;
 }
 
+export interface UpdateEmailBody {
+	email: string;
+}
+
+export interface ConfirmUpdateEmailBody {
+	code: string;
+}
+
+export interface UpdateEmailResponse {
+	step: 'current' | 'new' | 'done';
+}
+
 export interface AddressBody {
 	name: string;
 	line1: string;
