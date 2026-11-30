@@ -33,17 +33,6 @@ const XIcon = () => (
 	</svg>
 );
 
-const compactFormatter = new Intl.NumberFormat('en', { notation: 'compact' });
-
-const Stat = ({ value, label }: { value: number; label: string }) => (
-	<span>
-		<span className='font-semibold text-foreground tabular-nums'>
-			{compactFormatter.format(value)}
-		</span>{' '}
-		{value === 1 ? label : `${label}s`}
-	</span>
-);
-
 const StoreHeader: React.FC<StoreHeaderProps> = ({ store, viewerContext }) => {
 	const instagram = store.instagram?.replace(/^@/, '');
 	const twitter = store.twitter?.replace(/^@/, '');
@@ -72,8 +61,8 @@ const StoreHeader: React.FC<StoreHeaderProps> = ({ store, viewerContext }) => {
 	}[];
 
 	return (
-		<div className='mb-10 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 sm:gap-x-8'>
-			<div className='col-[1] row-[1/3] sm:row-[1/5] self-center rounded-full size-20 sm:size-36 overflow-hidden bg-muted flex justify-center items-center'>
+		<div className='mb-10 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 sm:grid-rows-[1fr_auto_auto_auto_1fr] sm:gap-x-8'>
+			<div className='col-[1] row-[1] sm:row-[1/6] self-center rounded-full size-20 sm:size-36 overflow-hidden bg-muted flex justify-center items-center'>
 				{store.image ? (
 					<img
 						src={store.image.path}
@@ -87,12 +76,35 @@ const StoreHeader: React.FC<StoreHeaderProps> = ({ store, viewerContext }) => {
 				)}
 			</div>
 
-			<div className='col-[2] row-[1] self-end flex min-w-0 items-center gap-2'>
+			<div className='col-[2] row-[1] self-center flex min-w-0 items-center gap-2 sm:row-[2]'>
 				<h1 className='text-2xl font-semibold truncate'>{store.name}</h1>
 				{store.unlisted && <Badge variant='secondary'>Unlisted</Badge>}
+				{links.length > 0 && (
+					<div className='ml-2 flex shrink-0 items-center gap-3 text-muted-foreground'>
+						{links.map(link => (
+							<a
+								key={link.href}
+								href={link.href}
+								target='_blank'
+								rel='noreferrer noopener'
+								aria-label={link.label}
+								title={link.label}
+								className='inline-flex hover:text-foreground transition-colors'
+							>
+								{link.icon}
+							</a>
+						))}
+					</div>
+				)}
 			</div>
 
-			<div className='col-[1/3] row-[4] mt-4 flex gap-2 *:flex-1 sm:col-[2] sm:*:flex-none'>
+			{store.description && (
+				<p className='col-[1/3] row-[2] mt-4 max-w-2xl line-clamp-3 sm:col-[2] sm:row-[3]'>
+					{store.description}
+				</p>
+			)}
+
+			<div className='col-[1/3] row-[3] mt-4 flex gap-2 *:flex-1 sm:col-[2] sm:row-[4] sm:*:flex-none'>
 				<FollowButton
 					storeId={store.id}
 					isFollowing={viewerContext?.isFollowing}
@@ -112,34 +124,6 @@ const StoreHeader: React.FC<StoreHeaderProps> = ({ store, viewerContext }) => {
 					</Button>
 				)}
 			</div>
-
-			<div className='col-[2] row-[2] self-start mt-1 sm:mt-2 flex flex-wrap items-center gap-x-6 gap-y-1 text-muted-foreground'>
-				<Stat value={store.products.length} label='product' />
-				<Stat value={store.followerCount} label='follower' />
-				{links.length > 0 && (
-					<div className='flex items-center gap-4 sm:border-l sm:pl-6'>
-						{links.map(link => (
-							<a
-								key={link.href}
-								href={link.href}
-								target='_blank'
-								rel='noreferrer noopener'
-								aria-label={link.label}
-								title={link.label}
-								className='inline-flex hover:text-foreground transition-colors'
-							>
-								{link.icon}
-							</a>
-						))}
-					</div>
-				)}
-			</div>
-
-			{store.description && (
-				<p className='col-[1/3] row-[3] mt-4 max-w-2xl line-clamp-3 sm:col-[2]'>
-					{store.description}
-				</p>
-			)}
 		</div>
 	);
 };
