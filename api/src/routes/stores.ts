@@ -4,7 +4,11 @@ import { HTTPException } from 'hono/http-exception';
 
 import type { AppEnv } from '../types/hono';
 import { zodHook } from '../utils/validation';
-import { authenticate, optionalAuth } from '../middleware/auth';
+import {
+	authenticate,
+	optionalAuth,
+	requireFullAccount
+} from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
 import { parseNestedQuery, productFiltersSchema } from '../utils/queries';
 import * as AuthLogic from '../core/logic/auth';
@@ -24,6 +28,7 @@ const storeCreationLimiter = rateLimit({
 stores.post(
 	'/',
 	authenticate,
+	requireFullAccount,
 	storeCreationLimiter,
 	zValidator('json', Schemas.createStoreBodySchema, zodHook),
 	async c => {

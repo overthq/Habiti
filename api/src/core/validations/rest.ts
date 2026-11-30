@@ -288,8 +288,7 @@ export type UpdateOrderBody = z.infer<typeof updateOrderSchema>;
 // ─── Current User ───────────────────────────────────────────────────────────
 
 export const updateUserBodySchema = z.object({
-	name: z.string(),
-	email: z.string().email()
+	name: z.string()
 });
 
 export type UpdateUserBody = z.infer<typeof updateUserBodySchema>;

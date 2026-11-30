@@ -152,7 +152,9 @@ export const getStoreByIdWithProducts = async (
 				...productFiltersToPrismaClause(filters)
 			},
 			categories: { select: Shapes.category },
-			_count: { select: { followers: true } }
+			_count: {
+				select: { followers: { where: { follower: { isAnonymous: false } } } }
+			}
 		}
 	});
 

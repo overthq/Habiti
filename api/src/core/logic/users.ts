@@ -336,6 +336,19 @@ export const mergeAnonymousUser = async (
 	});
 };
 
+// Nobody has proven they own a guest's email, so whoever set it loses access
+// once the owner signs in with it.
+export const claimGuestByEmail = async (c: Context<AppEnv>, userId: string) => {
+	await revokeUserSessions(c, userId);
+
+	return UserData.updateUser(
+		c.var.prisma,
+		userId,
+		{ isAnonymous: false },
+		Shapes.currentUser
+	);
+};
+
 export const getAnonymousCaller = async (c: Context<AppEnv>) => {
 	if (!c.var.auth?.id || c.var.isAdmin) {
 		return null;
@@ -395,10 +408,12 @@ export const signInWithApple = async (
 				);
 			}
 
+			if (byEmail.isAnonymous) await revokeUserSessions(c, byEmail.id);
+
 			user = await UserData.updateUser(
 				c.var.prisma,
 				byEmail.id,
-				{ appleId: identity.appleId },
+				{ appleId: identity.appleId, isAnonymous: false },
 				Shapes.currentUser
 			);
 		}
@@ -456,12 +471,13 @@ export const revokeCurrentUserSessions = async (c: Context<AppEnv>) => {
 		throw new LogicError(LogicErrorCode.NotAuthenticated);
 	}
 
-	const sessions = await SessionData.getUserSessions(
-		c.var.prisma,
-		c.var.auth.id
-	);
+	await revokeUserSessions(c, c.var.auth.id);
+};
 
-	await SessionData.revokeUserSessions(c.var.prisma, c.var.auth.id);
+const revokeUserSessions = async (c: Context<AppEnv>, userId: string) => {
+	const sessions = await SessionData.getUserSessions(c.var.prisma, userId);
+
+	await SessionData.revokeUserSessions(c.var.prisma, userId);
 	await Promise.all(
 		sessions.map(s => SessionData.denySession(c.var.redis, s.id))
 	);

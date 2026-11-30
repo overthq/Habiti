@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 
-import { authenticate } from '../middleware/auth';
+import { authenticate, requireFullAccount } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
 import {
 	ALLOWED_MIME_TYPES,
@@ -32,6 +32,7 @@ uploads.use(
 uploads.post(
 	'/images',
 	authenticate,
+	requireFullAccount,
 	bodyLimit({
 		maxSize: MAX_REQUEST_BODY,
 		onError: c => c.json({ message: 'Payload too large' }, 413)

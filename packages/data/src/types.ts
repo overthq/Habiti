@@ -383,6 +383,7 @@ export interface AdminOverview {
 	totalOrders: number;
 	totalProducts: number;
 	totalUsers: number;
+	totalGuests: number;
 	totalRevenue: number;
 }
 
@@ -425,7 +426,6 @@ export interface LogoutBody {
 
 export interface UpdateCurrentUserBody {
 	name: string;
-	email: string;
 }
 
 export interface AddressBody {

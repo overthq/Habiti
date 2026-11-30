@@ -413,6 +413,8 @@ export const followStore = async (
 		userId: c.var.auth.id
 	});
 
+	if (c.var.auth.anonymous) return follower;
+
 	const pushTokens = await PushTokenData.getStorePushTokens(
 		c.var.prisma,
 		storeId
@@ -476,6 +478,8 @@ export const unfollowStore = async (
 		storeId,
 		userId: c.var.auth.id
 	});
+
+	if (c.var.auth.anonymous) return follower;
 
 	c.var.services.analytics.track({
 		event: 'store_unfollowed',
