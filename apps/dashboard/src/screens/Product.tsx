@@ -10,7 +10,8 @@ import {
 	PillButton,
 	TextButton,
 	Typography,
-	useTheme
+	useTheme,
+	secureImageUrl
 } from '@habiti/components';
 import { formatNaira } from '@habiti/common';
 
@@ -260,7 +261,7 @@ const ProductMedia: React.FC<ProductMediaProps> = ({ images, productId }) => {
 							]}
 						>
 							<Image
-								source={{ uri: image.path.replace('http://', 'https://') }}
+								source={{ uri: secureImageUrl(image.path) }}
 								style={styles.image}
 							/>
 						</View>

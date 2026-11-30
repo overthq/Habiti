@@ -13,7 +13,7 @@ test('lists orders and confirms a pickup', async ({ page }) => {
 
 	await page.goto(`/orders/${orders.readyForPickup.id}`);
 	await expect(page.getByText('Your order is ready for pickup.')).toBeVisible();
-	await page.getByRole('button', { name: 'Confirm Pickup' }).click();
+	await page.getByRole('button', { name: 'Confirm pickup' }).click();
 
 	await expect(page.getByText('Your order is ready for pickup.')).toHaveCount(
 		0
@@ -51,7 +51,7 @@ test('removes a saved card', async ({ page }) => {
 	await expect(page.getByText(`visa *${card.last4}`)).toHaveCount(0);
 	await page.reload();
 	await expect(
-		page.getByRole('heading', { name: 'Payment Methods' })
+		page.getByRole('heading', { name: 'Payment methods' })
 	).toBeVisible();
 	await expect(page.getByText(`visa *${card.last4}`)).toHaveCount(0);
 });

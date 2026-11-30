@@ -122,75 +122,93 @@ export function SearchBar({
 		onResultClick?.(result);
 	};
 
+	const showPanel = isOpen && query.length > 0;
+
 	return (
-		<div ref={containerRef} className={cn('relative w-full', className)}>
-			<div className='relative'>
-				<Search className='absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground' />
+		<div
+			ref={containerRef}
+			className={cn(
+				'group relative w-full',
+				showPanel && 'drop-shadow-lg',
+				className
+			)}
+		>
+			<div
+				className={cn(
+					'relative z-50 flex items-center gap-3 rounded-3xl border border-input bg-background px-4 transition-colors group-focus-within:border-foreground/20',
+					showPanel && 'rounded-b-none border-b-transparent'
+				)}
+			>
+				<Search className='size-5 shrink-0 text-muted-foreground' />
 				<Input
 					type='text'
 					placeholder={placeholder}
 					value={query}
 					onChange={handleInputChange}
 					onFocus={() => query.length > 0 && setIsOpen(true)}
-					className='pl-9 pr-9'
+					className='h-auto rounded-none border-0 bg-transparent px-0 py-[11px] text-base leading-6 shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent'
 				/>
 				{query && (
 					<Button
 						variant='ghost'
 						size='icon'
 						onClick={handleClear}
-						className='absolute right-1 top-1/2 size-7 -translate-y-1/2'
+						className='-mr-2 size-8 shrink-0 rounded-full'
 					>
-						<X className='size-4' />
+						<X className='size-5' />
 						<span className='sr-only'>Clear search</span>
 					</Button>
 				)}
 			</div>
 
-			{isOpen && results.length > 0 && (
-				<div className='absolute z-50 mt-2 w-full rounded-lg border border-border bg-popover shadow-lg'>
-					<div className='max-h-80 overflow-y-auto p-1'>
-						{results.map(result => (
-							<button
-								key={result.id}
-								onClick={() => handleResultClick(result)}
-								className='flex w-full items-center gap-2 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent hover:text-accent-foreground'
-							>
-								<div
-									className={cn(
-										'size-10 bg-muted overflow-hidden shrink-0',
-										result.type === 'store' ? 'rounded-full' : 'rounded-md'
-									)}
-								>
-									{result.image && (
-										<img
-											src={result.image}
-											alt={result.title}
-											className='size-full object-cover'
-											width={32}
-											height={32}
-										/>
-									)}
-								</div>
-								<div className='flex min-w-0 flex-col items-start'>
-									<span className='font-medium text-popover-foreground truncate'>
-										{result.title}
-									</span>
-									{result.description && (
-										<span className='text-sm text-muted-foreground line-clamp-1'>
-											{result.description}
-										</span>
-									)}
-								</div>
-							</button>
-						))}
-					</div>
-				</div>
-			)}
+			{showPanel && (
+				<div className='absolute inset-x-0 top-full z-50 overflow-hidden rounded-b-3xl border border-t-0 border-input bg-background transition-colors group-focus-within:border-foreground/20'>
+					<div className='mx-4 border-t border-border' />
 
-			{isOpen && query.length > 0 && results.length === 0 && (
-				<div className='absolute z-50 mt-2 w-full rounded-lg border border-border bg-popover p-4 text-center shadow-lg'>
-					<p className='text-sm text-muted-foreground'>No results found</p>
+					{results.length > 0 && (
+						<div className='max-h-96 overflow-y-auto p-2'>
+							{results.map(result => (
+								<button
+									key={result.id}
+									onClick={() => handleResultClick(result)}
+									className='flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors hover:bg-accent hover:text-accent-foreground'
+								>
+									<div
+										className={cn(
+											'size-10 bg-muted overflow-hidden shrink-0',
+											result.type === 'store' ? 'rounded-full' : 'rounded-xl'
+										)}
+									>
+										{result.image && (
+											<img
+												src={result.image}
+												alt={result.title}
+												className='size-full object-cover'
+												width={32}
+												height={32}
+											/>
+										)}
+									</div>
+									<div className='flex min-w-0 flex-col items-start'>
+										<span className='font-medium text-popover-foreground truncate'>
+											{result.title}
+										</span>
+										{result.description && (
+											<span className='text-sm text-muted-foreground line-clamp-1'>
+												{result.description}
+											</span>
+										)}
+									</div>
+								</button>
+							))}
+						</div>
+					)}
+
+					{results.length === 0 && (
+						<p className='p-5 text-center text-sm text-muted-foreground'>
+							No results found
+						</p>
+					)}
 				</div>
 			)}
 		</div>

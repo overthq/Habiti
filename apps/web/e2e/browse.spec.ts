@@ -109,3 +109,23 @@ test('follows and unfollows a store', async ({ page }) => {
 		page.getByRole('button', { name: 'Follow', exact: true })
 	).toBeVisible();
 });
+
+test('keeps draft products out of the storefront', async ({ page }) => {
+	const { store, products } = scenario('storeWithProducts');
+	const [sneakers, , draft] = products;
+
+	await page.goto(`/store/${store.id}`);
+	await expect(page.getByRole('link', { name: sneakers.name })).toBeVisible();
+	await expect(page.getByRole('link', { name: draft.name })).toHaveCount(0);
+
+	await page.goto(`/product/${sneakers.id}`);
+	await expect(
+		page.getByRole('heading', { name: sneakers.name })
+	).toBeVisible();
+	await expect(page.getByRole('link', { name: draft.name })).toHaveCount(0);
+
+	await page
+		.getByRole('textbox', { name: 'Search products and stores' })
+		.fill(draft.name);
+	await expect(page.getByText('No results found')).toBeVisible();
+});

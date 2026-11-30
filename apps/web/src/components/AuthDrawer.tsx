@@ -64,8 +64,13 @@ const AuthDrawerProvider: React.FC<React.PropsWithChildren> = ({
 	children
 }) => {
 	// FIXME: Consider moving this back to useState.
-	const { currentEmail, setCurrentEmail } = useAuthStore();
+	const { currentEmail, setCurrentEmail, authModalOpen, authModalMode } =
+		useAuthStore();
 	const [mode, setMode] = React.useState<AuthMode>('login');
+
+	React.useEffect(() => {
+		if (authModalOpen) setMode(authModalMode);
+	}, [authModalOpen, authModalMode]);
 
 	const authenticateMutation = useAuthenticateMutation();
 	const registerMutation = useRegisterMutation();

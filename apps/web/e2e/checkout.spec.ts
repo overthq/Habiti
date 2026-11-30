@@ -6,7 +6,9 @@ const openCheckout = async (page: Page, storeName: string) => {
 	await page.goto('/cart');
 	const cart = page.getByRole('region', { name: storeName });
 	await cart.getByRole('link', { name: 'Checkout' }).click();
-	await expect(page.getByRole('heading', { name: 'Summary' })).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: storeName, level: 1 })
+	).toBeVisible();
 };
 
 const payInPopup = async (page: Page, action: () => Promise<void>) => {
@@ -21,7 +23,7 @@ const expectPaid = async (page: Page) => {
 	await expect(
 		page.getByRole('link', { name: 'Back to orders' })
 	).toBeVisible();
-	await expect(page.getByText('Payment Pending')).toHaveCount(0, {
+	await expect(page.getByText('Payment pending')).toHaveCount(0, {
 		timeout: 15_000
 	});
 };
@@ -34,7 +36,7 @@ test('pays with a new card @mobile', async ({ page }) => {
 	await openCheckout(page, store.name);
 
 	await payInPopup(page, () =>
-		page.getByRole('button', { name: 'Place Order' }).click()
+		page.getByRole('button', { name: 'Place order' }).click()
 	);
 
 	await expect(page).toHaveURL(/\/orders\/[\w-]+$/, { timeout: 15_000 });
@@ -54,7 +56,7 @@ test('pays with a saved card', async ({ page }) => {
 
 	await page.getByRole('combobox').click();
 	await page.getByRole('option', { name: `Visa *${card.last4}` }).click();
-	await page.getByRole('button', { name: 'Place Order' }).click();
+	await page.getByRole('button', { name: 'Place order' }).click();
 
 	await expect(page).toHaveURL(/\/orders\/[\w-]+$/, { timeout: 15_000 });
 	await expectPaid(page);
@@ -71,13 +73,13 @@ test('recovers from a declined saved card', async ({ page }) => {
 	await page
 		.getByRole('option', { name: `Visa *${decliningCard.last4}` })
 		.click();
-	await page.getByRole('button', { name: 'Place Order' }).click();
+	await page.getByRole('button', { name: 'Place order' }).click();
 
 	await expect(page).toHaveURL(/\/orders\/[\w-]+$/, { timeout: 15_000 });
-	await expect(page.getByText('Payment Pending')).toBeVisible();
+	await expect(page.getByText('Payment pending')).toBeVisible();
 
 	await payInPopup(page, () =>
-		page.getByRole('button', { name: 'Complete Payment' }).click()
+		page.getByRole('button', { name: 'Complete payment' }).click()
 	);
 	await expectPaid(page);
 });
@@ -88,10 +90,10 @@ test('completes payment for an unpaid order', async ({ page }) => {
 	await page.goto('/');
 	await signIn(page, shopper.email);
 	await page.goto(`/orders/${orders.unpaid.id}`);
-	await expect(page.getByText('Payment Pending')).toBeVisible();
+	await expect(page.getByText('Payment pending')).toBeVisible();
 
 	await payInPopup(page, () =>
-		page.getByRole('button', { name: 'Complete Payment' }).click()
+		page.getByRole('button', { name: 'Complete payment' }).click()
 	);
 	await expectPaid(page);
 });

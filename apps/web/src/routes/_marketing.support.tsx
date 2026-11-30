@@ -37,7 +37,7 @@ function SupportPage() {
 					</h3>
 					<p>
 						You can update your payment information in the app by going to
-						Settings &gt; Payment Methods. From there, you can add, edit, or
+						Settings &gt; Payment methods. From there, you can add, edit, or
 						remove payment methods.
 					</p>
 				</div>

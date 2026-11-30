@@ -63,7 +63,7 @@ const AccountTab: React.FC<AccountTabProps> = ({ user }) => {
 
 	return (
 		<div>
-			<h2 className='font-medium my-4'>Your Profile</h2>
+			<h2 className='font-medium my-4'>Your profile</h2>
 
 			<form onSubmit={form.handleSubmit(onSubmit)}>
 				<Controller
@@ -95,7 +95,7 @@ const AccountTab: React.FC<AccountTabProps> = ({ user }) => {
 			<Separator className='my-4' />
 
 			<div className='space-y-2'>
-				<h2 className='font-medium'>Delete Account</h2>
+				<h2 className='font-medium'>Delete account</h2>
 
 				<p className='text-sm text-muted-foreground mb-3'>
 					Deleting your account will also delete any data associated, including
@@ -108,7 +108,7 @@ const AccountTab: React.FC<AccountTabProps> = ({ user }) => {
 					</AlertDialogTrigger>
 					<AlertDialogContent>
 						<AlertDialogHeader>
-							<AlertDialogTitle>Delete Account</AlertDialogTitle>
+							<AlertDialogTitle>Delete account</AlertDialogTitle>
 							<AlertDialogDescription>
 								Are you sure you want to delete your account? This action cannot
 								be undone.
@@ -141,7 +141,7 @@ const PaymentsTab = () => {
 
 	return (
 		<div>
-			<h2 className='font-medium mt-4 mb-1'>Payment Methods</h2>
+			<h2 className='font-medium mt-4 mb-1'>Payment methods</h2>
 
 			<p className='text-sm text-muted-foreground mb-4'>
 				Your payment methods are stored securely by Paystack.
@@ -198,7 +198,7 @@ function SettingsPage() {
 	}
 
 	return (
-		<div className='max-w-3xl mx-auto'>
+		<div className='max-w-xl'>
 			<h1 className='text-2xl font-medium mb-4'>Settings</h1>
 
 			<AccountTab user={data.user} />

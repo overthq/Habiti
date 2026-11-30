@@ -29,23 +29,36 @@ const StoreProducts: React.FC<StoreProductsProps> = ({
 	const { data, isLoading } = useStoreProductsQuery(storeId, filters);
 
 	return (
-		<div className='mt-4 space-y-5'>
-			<h2 className='text-lg font-medium'>Products</h2>
+		<div className='space-y-4'>
+			<h2 className='text-lg font-medium'>
+				Products
+				{data && (
+					<span className='ml-2 font-normal text-muted-foreground'>
+						{data.products.length}
+					</span>
+				)}
+			</h2>
 
-			<StoreCategories
-				categories={categories}
-				selectedCategory={categoryId}
-				onCategoryChange={setCategoryId}
-			/>
+			<div className='flex flex-col gap-3 md:flex-row md:items-start'>
+				{categories.length > 0 && (
+					<div className='min-w-0 md:flex-1'>
+						<StoreCategories
+							categories={categories}
+							selectedCategory={categoryId}
+							onCategoryChange={setCategoryId}
+						/>
+					</div>
+				)}
 
-			<StoreProductFilters
-				sortBy={sortBy}
-				onSortChange={setSortBy}
-				inStock={inStock}
-				onInStockChange={setInStock}
-			/>
+				<StoreProductFilters
+					sortBy={sortBy}
+					onSortChange={setSortBy}
+					inStock={inStock}
+					onInStockChange={setInStock}
+				/>
+			</div>
 
-			<div className='mt-6 grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-4'>
+			<div className='pt-2 grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-4'>
 				{isLoading
 					? Array.from({ length: 6 }).map((_, index) => (
 							<Skeleton key={index} className='aspect-square rounded-lg' />

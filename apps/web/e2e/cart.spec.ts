@@ -46,8 +46,7 @@ test('carries a quantity change straight into checkout', async ({ page }) => {
 		.click();
 	await cart.getByRole('link', { name: 'Checkout' }).click();
 
-	await expect(page.getByRole('heading', { name: 'Summary' })).toBeVisible();
-	const placeOrder = page.getByRole('button', { name: 'Place Order' });
+	const placeOrder = page.getByRole('button', { name: 'Place order' });
 	await expect(placeOrder).toBeDisabled();
 	await expect(placeOrder).toBeEnabled();
 
@@ -98,7 +97,7 @@ test('asks a guest to sign in before checking out', async ({ page }) => {
 		.getByRole('region', { name: store.name })
 		.getByRole('link', { name: 'Checkout' })
 		.click();
-	await page.getByRole('button', { name: 'Place Order' }).click();
+	await page.getByRole('button', { name: 'Place order' }).click();
 
 	await expect(page.getByRole('dialog', { name: 'Log in' })).toBeVisible();
 });

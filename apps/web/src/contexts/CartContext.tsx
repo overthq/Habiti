@@ -221,7 +221,7 @@ const CartContextWrapper: React.FC<CartContextWrapperProps> = ({
 }) => {
 	const { id: cartId } = useParams({ strict: false }) as { id: string };
 	const { isSignedIn } = useViewer();
-	const { data, isLoading, error } = useCartQuery(cartId, {
+	const { data, error } = useCartQuery(cartId, {
 		enabled: Boolean(cartId)
 	});
 
@@ -229,14 +229,6 @@ const CartContextWrapper: React.FC<CartContextWrapperProps> = ({
 		return (
 			<div className='flex items-center justify-center min-h-[60vh] text-center px-4 text-destructive'>
 				Unable to load this cart. Please refresh and try again.
-			</div>
-		);
-	}
-
-	if (isLoading || !data) {
-		return (
-			<div className='flex items-center justify-center min-h-[60vh]'>
-				<div className='animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary'></div>
 			</div>
 		);
 	}

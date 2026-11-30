@@ -9,3 +9,7 @@ appId: app.habiti.dashboard.dev
     visible: No stores
     timeout: 15000
 - assertVisible: You do not have access to any stores.
+- tapOn: Sign out
+- extendedWaitUntil:
+    visible: Email address
+    timeout: 10000

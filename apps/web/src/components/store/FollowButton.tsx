@@ -29,16 +29,32 @@ const FollowButton: React.FC<FollowButtonProps> = ({
 
 	return (
 		<Button
-			variant='outline'
+			variant={isFollowing ? 'outline' : 'default'}
+			size='lg'
 			disabled={isFollowing === undefined}
 			onClick={handleClick}
-			className={cn(
-				isFollowing &&
-					'bg-transparent *:[svg]:fill-red-500 *:[svg]:stroke-red-500'
-			)}
+			className='px-4'
 		>
-			<HeartIcon />
-			{isFollowing ? 'Following' : 'Follow'}
+			<span className='grid'>
+				<span
+					className={cn(
+						'col-[1] row-[1] inline-flex items-center justify-center gap-1.5',
+						isFollowing && 'invisible'
+					)}
+				>
+					<HeartIcon />
+					Follow
+				</span>
+				<span
+					className={cn(
+						'col-[1] row-[1] inline-flex items-center justify-center gap-1.5',
+						!isFollowing && 'invisible'
+					)}
+				>
+					<HeartIcon className='fill-red-500 stroke-red-500' />
+					Following
+				</span>
+			</span>
 		</Button>
 	);
 };

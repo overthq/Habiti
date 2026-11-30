@@ -1,6 +1,7 @@
 import React from 'react';
 import { Button } from '@/components/ui/button';
-import { ChevronDown } from 'lucide-react';
+import { CheckIcon, ChevronDown } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import {
 	DropdownMenu,
 	DropdownMenuCheckboxItem,
@@ -8,6 +9,15 @@ import {
 	DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import type { StoreProductsSortOption } from '@/hooks/use-store-filters';
+
+const FILTER_CLASS_NAME = 'h-9 rounded-full px-4 text-sm';
+
+const SORT_LABELS: Record<StoreProductsSortOption, string> = {
+	default: 'Default',
+	'newest-to-oldest': 'Newest',
+	'highest-to-lowest-price': 'Price, high to low',
+	'lowest-to-highest-price': 'Price, low to high'
+};
 
 interface StoreProductFiltersProps {
 	sortBy: StoreProductsSortOption;
@@ -26,11 +36,12 @@ const StoreProductFilters: React.FC<StoreProductFiltersProps> = ({
 		<div className='flex gap-2'>
 			<DropdownMenu>
 				<DropdownMenuTrigger asChild>
-					<Button variant='outline' size='sm'>
-						Sort by <ChevronDown />
+					<Button variant='outline' className={FILTER_CLASS_NAME}>
+						{sortBy === 'default' ? 'Sort' : `Sort: ${SORT_LABELS[sortBy]}`}
+						<ChevronDown />
 					</Button>
 				</DropdownMenuTrigger>
-				<DropdownMenuContent align='start' className='w-auto'>
+				<DropdownMenuContent align='end' className='w-auto'>
 					<DropdownMenuCheckboxItem
 						checked={sortBy === 'default'}
 						onCheckedChange={() => onSortChange('default')}
@@ -59,10 +70,15 @@ const StoreProductFilters: React.FC<StoreProductFiltersProps> = ({
 			</DropdownMenu>
 
 			<Button
-				variant={inStock ? 'default' : 'outline'}
-				size='sm'
+				variant='outline'
+				aria-pressed={inStock}
 				onClick={() => onInStockChange(!inStock)}
+				className={cn(
+					FILTER_CLASS_NAME,
+					inStock && 'border-foreground/15 bg-muted hover:bg-muted'
+				)}
 			>
+				{inStock && <CheckIcon />}
 				In stock
 			</Button>
 		</div>

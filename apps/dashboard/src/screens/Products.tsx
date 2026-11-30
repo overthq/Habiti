@@ -10,7 +10,8 @@ import {
 	ScreenHeader,
 	TabBarSpacer,
 	Typography,
-	useTheme
+	useTheme,
+	secureImageUrl
 } from '@habiti/components';
 import { NavigationProp, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -301,7 +302,7 @@ const ProductsListItem: React.FC<ProductsListItemProps> = ({
 		>
 			<View style={itemStyles.left}>
 				<CustomImage
-					uri={product.images[0]?.path.replace('http://', 'https://')}
+					uri={product.images[0] && secureImageUrl(product.images[0].path)}
 					style={itemStyles.image}
 					height={44}
 					width={44}

@@ -4,13 +4,10 @@ export enum NotificationType {
 	NewOrder = 'NEW_ORDER',
 	PayoutConfirmed = 'PAYOUT_CONFIRMED',
 	NewFollower = 'NEW_FOLLOWER',
-	OrderFulfilled = 'ORDER_FULFILLED',
-	DeliveryConfirmed = 'DELIVERY_CONFIRMED',
 	OrderCancelled = 'ORDER_CANCELLED',
 	OrderCompleted = 'ORDER_COMPLETED',
 	PaymentRejected = 'PAYMENT_REJECTED',
 	ReadyForPickup = 'READY_FOR_PICKUP',
-	OrderStatusChanged = 'ORDER_STATUS_CHANGED',
 	LowStock = 'LOW_STOCK'
 }
 
@@ -41,13 +38,10 @@ export function getNotificationUrl(
 				: `${DASHBOARD_SCHEME}://store/payouts`;
 		case NotificationType.LowStock:
 			return `${DASHBOARD_SCHEME}://products/${data.productId}`;
-		case NotificationType.OrderFulfilled:
-		case NotificationType.DeliveryConfirmed:
 		case NotificationType.OrderCancelled:
 		case NotificationType.PaymentRejected:
 		case NotificationType.OrderCompleted:
 		case NotificationType.ReadyForPickup:
-		case NotificationType.OrderStatusChanged:
 			return data.orderId
 				? `${CONSUMER_SCHEME}://orders/${data.orderId}`
 				: undefined;
@@ -74,17 +68,9 @@ export const notificationTemplates: Record<
 		title: 'New Store Follower',
 		body: data => `${data.followerName} started following your store`
 	},
-	ORDER_FULFILLED: {
-		title: 'Order Fulfilled',
-		body: data => `Your order #${data.orderId} has been fulfilled`
-	},
-	DELIVERY_CONFIRMED: {
-		title: 'Delivery Confirmed',
-		body: data => `Order #${data.orderId} has been delivered`
-	},
 	ORDER_CANCELLED: {
 		title: 'Order Cancelled',
-		body: data => `Your order #${data.orderId} has been cancelled`
+		body: data => `Your order from ${data.storeName} has been cancelled`
 	},
 	PAYMENT_REJECTED: {
 		title: 'Transfer not accepted',
@@ -93,16 +79,11 @@ export const notificationTemplates: Record<
 	},
 	ORDER_COMPLETED: {
 		title: 'Order Completed',
-		body: data => `Your order #${data.orderId} has been completed`
+		body: data => `Your order from ${data.storeName} has been completed`
 	},
 	READY_FOR_PICKUP: {
 		title: 'Order Ready for Pickup',
-		body: (data: any) => `Your order #${data.orderId} is ready for pickup`
-	},
-	ORDER_STATUS_CHANGED: {
-		title: 'Order Status Changed',
-		body: data =>
-			`Your order #${data.orderId}'s status has been updated to ${data.status}`
+		body: data => `Your order from ${data.storeName} is ready for pickup`
 	},
 	LOW_STOCK: {
 		title: 'Low Stock Alert',

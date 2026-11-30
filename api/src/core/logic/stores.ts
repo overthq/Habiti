@@ -13,6 +13,7 @@ import { OrderFilters, ProductFilters } from '../../utils/queries';
 import { assertStoreScope } from './permissions';
 
 import { LogicError, LogicErrorCode } from './errors';
+import { ProductStatus } from '../../generated/prisma/client';
 
 interface CreateStoreInput {
 	name: string;
@@ -140,7 +141,8 @@ export const getStoreById = async (c: Context<AppEnv>, storeId: string) => {
 	const storeWithCount = await StoreData.getStoreByIdWithProducts(
 		c.var.prisma,
 		storeId,
-		c.var.isAdmin
+		c.var.isAdmin,
+		c.var.isAdmin ? undefined : { status: ProductStatus.Active }
 	);
 
 	if (!storeWithCount) {
