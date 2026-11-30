@@ -98,6 +98,7 @@ jobs:
         run: |
           echo 'DATABASE_URL=postgresql://postgres:postgres@localhost:5432/habiti_e2e?schema=public' > ../.env.e2e.local
           bunx --bun prisma generate
+          bun run db:reset:e2e
       - name: Install Chromium
         working-directory: apps/web
         run: bunx playwright install --with-deps chromium
