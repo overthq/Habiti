@@ -12,7 +12,6 @@ const runE2ECommand = (...args: string[]) =>
 		execFileSync('bun', ['run', '--silent', 'e2e', ...args], {
 			cwd: API_DIR,
 			encoding: 'utf8',
-			// Keeps the API's logs out of the output.
 			env: { ...process.env, LOG_LEVEL: 'fatal' }
 		})
 	);
@@ -22,7 +21,6 @@ type Product = { id: string; name: string; unitPrice: number };
 type Card = { last4: string };
 type Order = { id: string };
 
-// What each scenario returns is in api/src/test/factories.ts.
 type Scenario = {
 	merchant: User;
 	shopper: User;
@@ -41,7 +39,6 @@ export const verificationCode = (email: string): string =>
 	runE2ECommand('otp', email);
 
 export const signIn = async (page: Page, email: string) => {
-	// Some pages have their own "Sign in" button below the nav's.
 	await page.getByRole('button', { name: 'Sign in' }).first().click();
 
 	const login = page.getByRole('dialog', { name: 'Log in' });

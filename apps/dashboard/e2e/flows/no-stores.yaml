@@ -1,6 +1,4 @@
 # scenario: shopperWithCart
-# Store creation is off in the dashboard (STORE_CREATION_ENABLED), so someone
-# without a store is told so. They create stores on the web.
 appId: app.habiti.dashboard.dev
 ---
 - runFlow:

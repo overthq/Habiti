@@ -122,7 +122,6 @@ app.post('/transaction/charge_authorization', async c => {
 
 	if (charge.status === 'success') {
 		charge.authorization = cardAuthorization(charge.email, code);
-		// Paystack answers before the webhook arrives.
 		setTimeout(() => sendWebhook('charge.success', chargeData(charge)), 100);
 	}
 

@@ -16,7 +16,6 @@ appId: app.habiti.dashboard.dev
     visible: .*Bisi Merchant.*
     timeout: 10000
 
-# Log out, and stay logged out after a relaunch
 - tapOn: Profile
 - tapOn: Log out
 - runFlow:

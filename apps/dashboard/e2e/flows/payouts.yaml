@@ -24,7 +24,6 @@ appId: app.habiti.dashboard.dev
     timeout: 10000
 - assertVisible: ₦75,000.00
 
-# The fake Paystack settles the transfer by webhook
 - tapOn: Manage
 - tapOn: Payout requested.*
 - extendedWaitUntil:

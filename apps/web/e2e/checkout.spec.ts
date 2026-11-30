@@ -18,11 +18,12 @@ const payInPopup = async (page: Page, action: () => Promise<void>) => {
 };
 
 const expectPaid = async (page: Page) => {
-	// The order page does not poll, so reload until the webhook has landed.
-	await expect(async () => {
-		await page.reload();
-		await expect(page.getByText('Payment Pending')).toHaveCount(0);
-	}).toPass({ timeout: 15_000 });
+	await expect(
+		page.getByRole('link', { name: 'Back to orders' })
+	).toBeVisible();
+	await expect(page.getByText('Payment Pending')).toHaveCount(0, {
+		timeout: 15_000
+	});
 };
 
 test('pays with a new card @mobile', async ({ page }) => {

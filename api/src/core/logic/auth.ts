@@ -182,6 +182,10 @@ export const revokeRefreshToken = async (c: Context<AppEnv>, token: string) => {
 	}
 };
 
+// A browser that navigates away mid-refresh never gets the new cookie and
+// presents the old one again, so a token stays usable briefly after rotation.
+const REFRESH_REUSE_GRACE_MS = 10_000;
+
 export const rotateRefreshToken = async (
 	c: Context<AppEnv>,
 	token: string,
@@ -234,7 +238,10 @@ export const rotateRefreshToken = async (
 			}
 		}
 
-		if (stored.revoked) {
+		if (
+			stored.revoked &&
+			Date.now() - stored.updatedAt.getTime() > REFRESH_REUSE_GRACE_MS
+		) {
 			// RFC 6819 — presenting a previously-rotated token is the canonical
 			// signal that an attacker stole the cookie. Kill the session.
 			await tx.session.update({
@@ -255,10 +262,12 @@ export const rotateRefreshToken = async (
 		}
 
 		// Mark the old token revoked first.
-		await tx.refreshToken.update({
-			where: { id: stored.id },
-			data: { revoked: true }
-		});
+		if (!stored.revoked) {
+			await tx.refreshToken.update({
+				where: { id: stored.id },
+				data: { revoked: true }
+			});
+		}
 
 		// Issue the replacement under the same session.
 		const newId = crypto.randomUUID();

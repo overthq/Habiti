@@ -11,8 +11,6 @@ const ARTIFACTS = path.resolve(
 	'../../../.e2e-artifacts/dashboard'
 );
 
-// The `__expo_disable_*` params turn off the dev client's onboarding, its
-// floating tools button (which sits over header buttons) and its launch menu.
 const DEV_CLIENT_LINK = `exp+habiti-dashboard://expo-development-client/?__expo_url=${encodeURIComponent('http://localhost:8182')}&__expo_disable_onboarding=1&__expo_disable_fab=1&__expo_disable_auto_launch=1`;
 
 for (const url of [

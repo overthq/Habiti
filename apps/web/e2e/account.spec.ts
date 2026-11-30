@@ -15,12 +15,9 @@ test('lists orders and confirms a pickup', async ({ page }) => {
 	await expect(page.getByText('Your order is ready for pickup.')).toBeVisible();
 	await page.getByRole('button', { name: 'Confirm Pickup' }).click();
 
-	await expect(async () => {
-		await page.reload();
-		await expect(page.getByText('Your order is ready for pickup.')).toHaveCount(
-			0
-		);
-	}).toPass({ timeout: 10_000 });
+	await expect(page.getByText('Your order is ready for pickup.')).toHaveCount(
+		0
+	);
 });
 
 test('updates the profile name', async ({ page }) => {
@@ -73,6 +70,9 @@ test('deletes the account', async ({ page }) => {
 		.click();
 
 	await expect(page.getByText('Your account has been deleted')).toBeVisible();
+	await expect(
+		page.getByRole('heading', { name: 'Trending stores' })
+	).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Sign in' }).click();

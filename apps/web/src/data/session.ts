@@ -5,6 +5,8 @@ import {
 	startAnonymousSession
 } from '@habiti/data';
 
+import { isAxiosError } from 'axios';
+
 import env from '@/lib/env';
 import { useAuthStore } from '@/state/auth-store';
 
@@ -31,11 +33,14 @@ const startGuestSession = async () => {
 let inflightSession: Promise<string> | null = null;
 
 export const ensureSession = () => {
-	// The session query and the 401 interceptor both land here on page load.
-	// Refresh tokens rotate, so a second concurrent refresh fails and would
-	// drop the user into a guest session.
 	inflightSession ??= refreshToken()
-		.catch(() => startGuestSession())
+		.catch(error => {
+			if (isAxiosError(error) && error.response?.status === 401) {
+				return startGuestSession();
+			}
+
+			throw error;
+		})
 		.finally(() => {
 			inflightSession = null;
 		});

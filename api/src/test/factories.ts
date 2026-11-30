@@ -206,8 +206,6 @@ const createPayoutAccount = (
 		}
 	});
 
-// The code is cached when the app asks for it, which can be a moment after the
-// verify screen appears.
 export const verificationCode = async (email: string) => {
 	for (let i = 0; i < 50; i++) {
 		const code = await redis.get(getEmailCacheKey(email));

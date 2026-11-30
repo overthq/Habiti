@@ -43,7 +43,7 @@ rex capture -s Habiti -w api --trim   # A service's output
 Ports in dev: API 4000, fakes 4010, web 3000, admin 3001, Metro 8081 (app) and 8082 (dashboard). The single-service scripts (`bun dev:api`, `bun dev:web`, ...) still work for a terminal per service. To restart a service, close its tab and rerun `bun stack`.
 
 - Postgres and Redis run natively on localhost (Postgres.app or Homebrew). There is no Docker.
-- With the defaults in `api/.env.example`, payments, payouts and uploads go to the fake Paystack and Cloudinary (`api/src/test/fakes.ts`), webhooks included.
+- With the defaults in `api/.env.example`, payments, payouts and uploads go to the fake Paystack and Cloudinary (`api/src/test/fakes.ts`), webhooks included. For the real ones, use your test keys and remove `PAYSTACK_BASE_URL` and `CLOUDINARY_URL`.
 - Signing in: read the code with `rex capture -s Habiti -w api | grep devOtp`.
 - Dev data: `bun run --cwd api scenario storeWithOrders` builds a scenario and prints its accounts; `scenario admin` makes an admin login.
 - Run Prisma's CLI as `bunx --bun prisma ...` (e.g. `cd api && bunx --bun prisma migrate dev` for a schema change): under Node 22.9 it fails with `ERR_REQUIRE_ESM`.
