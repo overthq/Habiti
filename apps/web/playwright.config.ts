@@ -8,7 +8,7 @@ export default defineConfig({
 	outputDir: `${ARTIFACTS}/results`,
 	fullyParallel: true,
 	forbidOnly: CI,
-	retries: CI ? 1 : 0,
+	retries: 0,
 	workers: CI ? 2 : 4,
 	timeout: 60_000,
 	expect: { timeout: 10_000 },
