@@ -7,6 +7,10 @@
 	"license": "GPL-3.0-or-later",
 	"private": true,
 	"scripts": {
+		"setup": "sh scripts/setup.sh",
+		"stack": "bun scripts/stack.ts",
+		"e2e:web": "bun run --cwd apps/web e2e",
+		"e2e:dashboard": "bun run --cwd apps/dashboard e2e",
 		"start:app": "bun run --cwd apps/app start",
 		"start:dashboard": "bun run --cwd apps/dashboard start",
 		"start:redis": "redis-server --daemonize yes",
@@ -30,6 +34,7 @@
 		"solid-js": "^1.9.17"
 	},
 	"devDependencies": {
+		"@types/bun": "^1.2.22",
 		"@types/node": "^20",
 		"husky": "^9.1.7",
 		"lint-staged": "^15.5.1",

@@ -14,6 +14,7 @@ interface RefreshRow {
 	expiresAt: Date;
 	sessionId: string;
 	revoked: boolean;
+	updatedAt: Date;
 	user: { id: string; name: string; email: string };
 }
 
@@ -38,7 +39,7 @@ const fakeContext = (tokens: RefreshRow[], sessions: SessionRow[]) => {
 			update: mock(async ({ where: { id }, data }: any) => {
 				const row = tokens.find(t => t.id === id);
 				if (!row) throw new Error(`refreshToken not found: ${id}`);
-				Object.assign(row, data);
+				Object.assign(row, data, { updatedAt: new Date() });
 				return row;
 			}),
 			updateMany: mock(async ({ where, data }: any) => {
@@ -54,6 +55,7 @@ const fakeContext = (tokens: RefreshRow[], sessions: SessionRow[]) => {
 				const row: RefreshRow = {
 					...data,
 					revoked: false,
+					updatedAt: new Date(),
 					user: tokens[0]!.user
 				};
 				tokens.push(row);
@@ -106,6 +108,7 @@ const aliveToken = (
 		expiresAt,
 		sessionId,
 		revoked: false,
+		updatedAt: new Date(),
 		user: { id: userId, name: 'Test User', email: 'test@example.com' },
 		...overrides
 	};
@@ -152,6 +155,7 @@ describe('rotateRefreshToken', () => {
 			userId: row1.userId
 		});
 		row1.revoked = true; // already rotated previously
+		row1.updatedAt = new Date(Date.now() - 60_000);
 		const session = aliveSession({ id: row1.sessionId, userId: row1.userId });
 		const c = fakeContext([row1, row2], [session]);
 
@@ -166,6 +170,33 @@ describe('rotateRefreshToken', () => {
 		// Both the session AND every refresh token under it are revoked.
 		expect(c._state.sessions[0].revoked).toBe(true);
 		expect(c._state.tokens.every((t: RefreshRow) => t.revoked)).toBe(true);
+	});
+
+	test('a token presented again right after rotation keeps the session', async () => {
+		const { row, jwt: token } = aliveToken();
+		const session = aliveSession({ id: row.sessionId, userId: row.userId });
+		const c = fakeContext([row], [session]);
+
+		await rotateRefreshToken(c, token);
+		const rotatedAt = row.updatedAt;
+		const retry = await rotateRefreshToken(c, token);
+
+		expect(retry.refreshToken).not.toBe(token);
+		expect(session.revoked).toBe(false);
+		expect(row.updatedAt).toBe(rotatedAt);
+	});
+
+	test('a token rotated just before logout stays dead', async () => {
+		const { row, jwt: token } = aliveToken();
+		const session = aliveSession({ id: row.sessionId, userId: row.userId });
+		const c = fakeContext([row], [session]);
+
+		await rotateRefreshToken(c, token);
+		session.revoked = true;
+
+		expect(rotateRefreshToken(c, token)).rejects.toMatchObject({
+			code: LogicErrorCode.TokenReused
+		});
 	});
 
 	test('reuse detection — revoked session blocks all rotations', async () => {

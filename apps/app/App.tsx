@@ -19,8 +19,6 @@ import env from './env';
 
 Sentry.init({ dsn: process.env.EXPO_PUBLIC_SENTRY_DSN });
 
-// An unrecoverable session degrades to a fresh guest session so the app stays
-// usable; only an offline failure of that too logs out to Landing.
 configureApi({
 	baseURL: env.apiUrl,
 	getAccessToken: () => useStore.getState().accessToken,

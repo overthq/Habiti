@@ -6,6 +6,12 @@
 	"type": "module",
 	"scripts": {
 		"dev": "bun --watch src/index.ts",
+		"dev:e2e": "bun --env-file=../.env.e2e --env-file=../.env.e2e.local --watch src/index.ts",
+		"fakes": "bun --watch src/test/fakes.ts",
+		"fakes:e2e": "bun --env-file=../.env.e2e --env-file=../.env.e2e.local src/test/fakes.ts",
+		"db:migrate:e2e": "bun --env-file=../.env.e2e --env-file=../.env.e2e.local --bun x prisma migrate deploy",
+		"scenario": "bun src/scripts/e2e.ts scenario",
+		"e2e": "bun --env-file=../.env.e2e --env-file=../.env.e2e.local src/scripts/e2e.ts",
 		"build": "tsc && bun sentry:sourcemaps",
 		"start": "bun dist/index",
 		"sentry:sourcemaps": "sentry-cli sourcemaps inject --org habiti --project habiti-api ./dist && sentry-cli sourcemaps upload --org habiti --project habiti-api ./dist",

@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
+	OrderStatus,
 	getCart,
 	getCurrentUser,
 	getLandingHighlights,
@@ -81,7 +82,9 @@ export const useOrderQuery = (
 	return useQuery({
 		queryKey: ['orders', orderId],
 		queryFn: () => getUserOrder(orderId),
-		enabled: Boolean(orderId) && isEnabled
+		enabled: Boolean(orderId) && isEnabled,
+		refetchInterval: ({ state }) =>
+			state.data?.order.status === OrderStatus.PaymentPending ? 3_000 : false
 	});
 };
 

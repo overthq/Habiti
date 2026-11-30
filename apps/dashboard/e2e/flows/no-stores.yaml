@@ -1,0 +1,11 @@
+# scenario: shopperWithCart
+appId: app.habiti.dashboard.dev
+---
+- runFlow:
+    file: ../subflows/verify.yaml
+    env:
+      EMAIL: ${SHOPPER_EMAIL}
+- extendedWaitUntil:
+    visible: No stores
+    timeout: 15000
+- assertVisible: You do not have access to any stores.

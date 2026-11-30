@@ -5,7 +5,10 @@
 	"main": "index.ts",
 	"license": "GPL-3.0-or-later",
 	"scripts": {
-		"start": "expo start",
+		"start": "expo start --port 8082",
+		"start:e2e": "EXPO_PUBLIC_API_URL=http://localhost:4100 expo start --port 8182",
+		"e2e": "bun --env-file=../../.env.e2e --env-file=../../.env.e2e.local e2e/run.ts",
+		"e2e:build": "APP_VARIANT=development SENTRY_DISABLE_AUTO_UPLOAD=true expo run:ios --no-bundler",
 		"android": "expo start --android",
 		"ios": "expo start --ios",
 		"web": "expo start --web",

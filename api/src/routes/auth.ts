@@ -49,7 +49,8 @@ const setRefreshCookie = (c: Context<AppEnv>, token: string) => {
 		httpOnly: true,
 		secure: env.NODE_ENV === 'production',
 		sameSite: 'Strict',
-		path: '/'
+		path: '/',
+		maxAge: 30 * 24 * 60 * 60
 	});
 };
 

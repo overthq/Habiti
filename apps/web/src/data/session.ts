@@ -5,6 +5,8 @@ import {
 	startAnonymousSession
 } from '@habiti/data';
 
+import { isAxiosError } from 'axios';
+
 import env from '@/lib/env';
 import { useAuthStore } from '@/state/auth-store';
 
@@ -28,12 +30,22 @@ const startGuestSession = async () => {
  * user to authenticate just to browse — auth is only prompted in-context
  * (viewing orders, placing an order).
  */
-export const ensureSession = async () => {
-	try {
-		return await refreshToken();
-	} catch {
-		return startGuestSession();
-	}
+let inflightSession: Promise<string> | null = null;
+
+export const ensureSession = () => {
+	inflightSession ??= refreshToken()
+		.catch(error => {
+			if (isAxiosError(error) && error.response?.status === 401) {
+				return startGuestSession();
+			}
+
+			throw error;
+		})
+		.finally(() => {
+			inflightSession = null;
+		});
+
+	return inflightSession;
 };
 
 /**

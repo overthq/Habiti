@@ -19,6 +19,8 @@ const useDebounce = <F extends (...args: any[]) => any>(
 		return debounce(func, delay);
 	}, [delay]);
 
+	React.useEffect(() => () => debouncedCallback.flush(), [debouncedCallback]);
+
 	return debouncedCallback;
 };
 
