@@ -1,8 +1,10 @@
 import type { Context } from 'hono';
 
 import * as CartData from '../data/carts';
+import * as ProductData from '../data/products';
 import * as Shapes from '../data/shapes';
 import type { AppEnv } from '../../types/hono';
+import { ProductStatus } from '../../generated/prisma/client';
 import { LogicError, LogicErrorCode } from './errors';
 
 export const getCartById = async (c: Context<AppEnv>, cartId: string) => {
@@ -72,6 +74,20 @@ export const addProductToCart = async (
 
 	if (quantity <= 0) {
 		throw new LogicError(LogicErrorCode.InvalidQuantity);
+	}
+
+	const product = await ProductData.getProductById(
+		c.var.prisma,
+		productId,
+		false
+	);
+
+	if (product?.status !== ProductStatus.Active) {
+		throw new LogicError(LogicErrorCode.ProductNotFound);
+	}
+
+	if (product.storeId !== storeId) {
+		throw new LogicError(LogicErrorCode.ProductStoreMismatch);
 	}
 
 	const cartProduct = await CartData.addProductToCart(c.var.prisma, {

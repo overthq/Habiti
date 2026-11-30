@@ -123,6 +123,8 @@ export const authorizeCard = async (
 
 		if (!order) {
 			throw new LogicError(LogicErrorCode.OrderNotFound);
+		} else if (order.userId !== c.var.auth.id) {
+			throw new LogicError(LogicErrorCode.Forbidden);
 		} else if (order.status !== OrderStatus.PaymentPending) {
 			throw new LogicError(LogicErrorCode.OrderNotPayable);
 		}
