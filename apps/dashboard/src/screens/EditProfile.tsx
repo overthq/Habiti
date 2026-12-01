@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { useForm } from 'react-hook-form';
 import { HeaderButton } from '@react-navigation/elements';
 import { FormInput, Screen, Spacer, Typography } from '@habiti/components';
@@ -74,40 +74,8 @@ const EditProfileMain: React.FC<EditProfileMainProps> = ({
 			<Spacer y={16} />
 
 			<FormInput name='name' label='Name' control={control} />
-
-			<Spacer y={16} />
-
-			<Pressable
-				accessibilityRole='button'
-				onPress={() =>
-					navigation.navigate('UpdateEmail', {
-						currentEmail: currentUser.email
-					})
-				}
-			>
-				<Typography size='small' weight='medium'>
-					Email address
-				</Typography>
-				<Spacer y={4} />
-				<View style={styles.row}>
-					<Typography variant='secondary'>
-						{currentUser.email ?? 'No email added'}
-					</Typography>
-					<Typography weight='medium'>
-						{currentUser.email ? 'Change' : 'Add'}
-					</Typography>
-				</View>
-			</Pressable>
 		</Screen>
 	);
 };
-
-const styles = StyleSheet.create({
-	row: {
-		flexDirection: 'row',
-		justifyContent: 'space-between',
-		gap: 16
-	}
-});
 
 export default EditProfile;

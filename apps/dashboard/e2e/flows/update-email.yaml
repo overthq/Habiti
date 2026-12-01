@@ -8,7 +8,7 @@ appId: app.habiti.dashboard.dev
 - evalScript: ${output.newEmail = 'changed-' + MERCHANT_EMAIL}
 
 - tapOn: Profile
-- tapOn: .*Edit profile
+- tapOn: Manage Account
 - tapOn: Email address.*
 - tapOn: New email
 - inputText: ${output.newEmail}
