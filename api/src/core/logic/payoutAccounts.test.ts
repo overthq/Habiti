@@ -39,7 +39,6 @@ const {
 	setDefaultPayoutAccount,
 	MAX_PAYOUT_ACCOUNTS_PER_STORE
 } = await import('./payoutAccounts');
-const { LogicErrorCode } = await import('./errors');
 
 interface AccountRow {
 	[key: string]: any;
@@ -187,7 +186,7 @@ describe('addPayoutAccount', () => {
 
 		await expectLogicError(
 			() => addPayoutAccount(c, input),
-			LogicErrorCode.BankAccountVerificationFailed
+			'BankAccountVerificationFailed'
 		);
 
 		expect(accounts).toHaveLength(0);
@@ -205,7 +204,7 @@ describe('addPayoutAccount', () => {
 
 		await expectLogicError(
 			() => addPayoutAccount(c, input),
-			LogicErrorCode.BankAccountVerificationFailed
+			'BankAccountVerificationFailed'
 		);
 
 		expect(accounts).toHaveLength(0);
@@ -230,7 +229,7 @@ describe('addPayoutAccount', () => {
 
 		await expectLogicError(
 			() => addPayoutAccount(c, input),
-			LogicErrorCode.PayoutAccountLimitReached
+			'PayoutAccountLimitReached'
 		);
 
 		expect(accounts).toHaveLength(1);
@@ -263,7 +262,7 @@ describe('addPayoutAccount', () => {
 
 		await expectLogicError(
 			() => addPayoutAccount(c, { ...input, replaceExisting: true }),
-			LogicErrorCode.PayoutAccountInUse
+			'PayoutAccountInUse'
 		);
 
 		expect(accounts).toHaveLength(1);
@@ -282,7 +281,7 @@ describe('addPayoutAccount', () => {
 
 		await expectLogicError(
 			() => addPayoutAccount(c, input),
-			LogicErrorCode.PayoutAccountLimitReached
+			'PayoutAccountLimitReached'
 		);
 
 		expect(accounts.find(a => a.id === 'account-removed')?.status).toBe(
@@ -333,7 +332,7 @@ describe('acting on a store from the admin tool', () => {
 
 		await expectLogicError(
 			() => addPayoutAccount(asAdmin(c), input),
-			LogicErrorCode.StoreContextRequired
+			'StoreContextRequired'
 		);
 
 		expect(accounts).toHaveLength(0);
@@ -344,15 +343,15 @@ describe('acting on a store from the admin tool', () => {
 
 		await expectLogicError(
 			() => addPayoutAccount(c, { ...input, storeId: 'store-2' }),
-			LogicErrorCode.Forbidden
+			'Forbidden'
 		);
 		await expectLogicError(
 			() => removePayoutAccount(c, 'account-existing', 'store-2'),
-			LogicErrorCode.Forbidden
+			'Forbidden'
 		);
 		await expectLogicError(
 			() => setDefaultPayoutAccount(c, 'account-existing', 'store-2'),
-			LogicErrorCode.Forbidden
+			'Forbidden'
 		);
 
 		expect(accounts).toHaveLength(0);

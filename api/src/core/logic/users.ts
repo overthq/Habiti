@@ -28,26 +28,20 @@ import { EmailType } from '../../services/email';
 
 import type { AppEnv } from '../../types/hono';
 import type { CreateUserParams } from '../data/users';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 import { UserFilters } from '../../utils/queries';
 
 export const register = async (c: Context<AppEnv>, args: unknown) => {
 	const { data, error } = registerBodySchema.safeParse(args);
 
 	if (error) {
-		throw new LogicError(
-			LogicErrorCode.ValidationFailed,
-			`Malformed input: ${error.message}`
-		);
+		throw new LogicError('ValidationFailed');
 	}
 
 	const existingUser = await UserData.getUserByEmail(c.var.prisma, data.email);
 
 	if (existingUser) {
-		throw new LogicError(
-			LogicErrorCode.InvalidInput,
-			'A user already exists with the specified email'
-		);
+		throw new LogicError('InvalidInput');
 	}
 
 	const user = await UserData.createUser(c.var.prisma, {
@@ -79,10 +73,7 @@ export const login = async (c: Context<AppEnv>, input: LoginInput) => {
 	const user = await UserData.getUserByEmail(c.var.prisma, input.email);
 
 	if (!user) {
-		throw new LogicError(
-			LogicErrorCode.UserNotFound,
-			'No user exists with the specified email'
-		);
+		throw new LogicError('UserNotFound');
 	}
 
 	const code = await cacheVerificationCode(c, input.email);
@@ -107,7 +98,7 @@ export const getUsers = (c: Context<AppEnv>, filters?: UserFilters) => {
 
 export const getCurrentUser = (c: Context<AppEnv>) => {
 	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 	return UserData.getUserById(c.var.prisma, c.var.auth.id, Shapes.currentUser);
 };
@@ -125,7 +116,7 @@ export const updateUser = async (
 	const { userId, ...rest } = input;
 
 	if (!c.var.auth?.id || (userId !== c.var.auth.id && !c.var.isAdmin)) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	const changesEmail =
@@ -149,7 +140,7 @@ export const updateCurrentUser = (
 	input: Omit<UpdateUserInput, 'userId'>
 ) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	return updateUser(c, { ...input, userId: c.var.auth.id });
@@ -157,7 +148,7 @@ export const updateCurrentUser = (
 
 export const deleteCurrentUser = (c: Context<AppEnv>) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	return deleteUser(c, { userId: c.var.auth.id });
@@ -174,23 +165,15 @@ export const deleteUser = async (
 	const { userId } = input;
 
 	if (!c.var.auth?.id || (userId !== c.var.auth.id && !c.var.isAdmin)) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
-	try {
-		return await UserData.deleteUser(c.var.prisma, userId);
-	} catch (error) {
-		if (error instanceof UserData.OutstandingCreditError) {
-			throw new LogicError(LogicErrorCode.OutstandingCredit);
-		}
-
-		throw error;
-	}
+	return UserData.deleteUser(c.var.prisma, userId);
 };
 
 export const getCurrentUserCredit = async (c: Context<AppEnv>) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const balance = await getCustomerCredit(c.var.prisma, c.var.auth.id);
@@ -200,7 +183,7 @@ export const getCurrentUserCredit = async (c: Context<AppEnv>) => {
 
 export const getUserCredit = async (c: Context<AppEnv>, userId: string) => {
 	if (!c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	const balance = await getCustomerCredit(c.var.prisma, userId);
@@ -219,7 +202,7 @@ export const withdrawUserCredit = async (
 	input: WithdrawUserCreditInput
 ) => {
 	if (!c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	await runSerializable(c.var.prisma, async tx => {
@@ -250,7 +233,7 @@ export const withdrawUserCredit = async (
 
 export const getFollowedStores = (c: Context<AppEnv>) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	return StoreData.getFollowedStores(c.var.prisma, c.var.auth.id);
@@ -258,7 +241,7 @@ export const getFollowedStores = (c: Context<AppEnv>) => {
 
 export const getManagedStores = (c: Context<AppEnv>) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	return UserData.getManagedStores(c.var.prisma, c.var.auth.id);
@@ -273,7 +256,7 @@ export const getOrders = (
 	query: Prisma.OrderFindManyArgs
 ) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	return OrderData.getOrdersByUserId(c.var.prisma, c.var.auth.id, query);
@@ -284,7 +267,7 @@ export const getCarts = (
 	query: Prisma.CartFindManyArgs
 ) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	return CartData.getCartsByUserId(c.var.prisma, c.var.auth.id, query);
@@ -292,7 +275,7 @@ export const getCarts = (
 
 export const getCards = (c: Context<AppEnv>) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	return CardData.getCardsByUserId(c.var.prisma, c.var.auth.id);
@@ -300,7 +283,7 @@ export const getCards = (c: Context<AppEnv>) => {
 
 export const getDeliveryAddresses = (c: Context<AppEnv>) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	return c.var.prisma.address.findMany({
@@ -412,10 +395,7 @@ export const signInWithApple = async (
 
 		if (byEmail) {
 			if (byEmail.appleId && byEmail.appleId !== identity.appleId) {
-				throw new LogicError(
-					LogicErrorCode.InvalidCredentials,
-					'This email is already linked to a different Apple ID'
-				);
+				throw new LogicError('InvalidCredentials');
 			}
 
 			if (byEmail.isAnonymous) await revokeUserSessions(c, byEmail.id);
@@ -438,10 +418,7 @@ export const signInWithApple = async (
 	}
 
 	if (!createIfMissing) {
-		throw new LogicError(
-			LogicErrorCode.UserNotFound,
-			'No account is linked to this Apple ID'
-		);
+		throw new LogicError('UserNotFound');
 	}
 
 	const email = identity.emailVerified ? identity.email : null;
@@ -470,7 +447,7 @@ export const signInWithApple = async (
 
 export const getCurrentUserSessions = (c: Context<AppEnv>) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	return SessionData.getUserSessions(c.var.prisma, c.var.auth.id);
@@ -478,7 +455,7 @@ export const getCurrentUserSessions = (c: Context<AppEnv>) => {
 
 export const revokeCurrentUserSessions = async (c: Context<AppEnv>) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	await revokeUserSessions(c, c.var.auth.id);
@@ -504,13 +481,13 @@ export const revokeCurrentUserSession = async (
 	sessionId: string
 ) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const session = await SessionData.getSessionById(c.var.prisma, sessionId);
 
 	if (!session || session.userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.SessionNotFound);
+		throw new LogicError('SessionNotFound');
 	}
 
 	await SessionData.revokeSession(c.var.prisma, sessionId);
@@ -543,11 +520,11 @@ export const startEmailUpdate = async (c: Context<AppEnv>, email: string) => {
 		[email, user.email].includes(env.TEST_ACCOUNT_EMAIL);
 
 	if (usesTestAccount) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	if (await UserData.getUserByEmail(c.var.prisma, email)) {
-		throw new LogicError(LogicErrorCode.EmailTaken);
+		throw new LogicError('EmailTaken');
 	}
 
 	return user.email
@@ -570,7 +547,7 @@ export const confirmEmailUpdate = async (c: Context<AppEnv>, code: string) => {
 	const pending = await getPendingEmailUpdate(c, user.id);
 
 	if (Date.now() > pending.expiresAt) {
-		throw new LogicError(LogicErrorCode.CodeExpired);
+		throw new LogicError('CodeExpired');
 	}
 
 	const attempts = await c.var.redis.incr(emailUpdateAttemptsKey(user.id));
@@ -581,13 +558,13 @@ export const confirmEmailUpdate = async (c: Context<AppEnv>, code: string) => {
 
 	if (attempts > MAX_EMAIL_UPDATE_ATTEMPTS) {
 		await c.var.redis.del(emailUpdateKey(user.id));
-		throw new LogicError(LogicErrorCode.EmailUpdateNotFound);
+		throw new LogicError('EmailUpdateNotFound');
 	}
 
 	if (!timingSafeEqualString(pending.code, code)) {
 		if (attempts === MAX_EMAIL_UPDATE_ATTEMPTS) {
 			await c.var.redis.del(emailUpdateKey(user.id));
-			throw new LogicError(LogicErrorCode.EmailUpdateNotFound);
+			throw new LogicError('EmailUpdateNotFound');
 		}
 
 		const left = MAX_EMAIL_UPDATE_ATTEMPTS - attempts;
@@ -618,7 +595,7 @@ export const confirmEmailUpdate = async (c: Context<AppEnv>, code: string) => {
 			error instanceof Prisma.PrismaClientKnownRequestError &&
 			error.code === 'P2002'
 		) {
-			throw new LogicError(LogicErrorCode.EmailTaken);
+			throw new LogicError('EmailTaken');
 		}
 
 		throw error;
@@ -638,7 +615,7 @@ export const confirmEmailUpdate = async (c: Context<AppEnv>, code: string) => {
 
 const getRequiredUser = async (c: Context<AppEnv>) => {
 	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const user = await UserData.getUserById(
@@ -648,7 +625,7 @@ const getRequiredUser = async (c: Context<AppEnv>) => {
 	);
 
 	if (!user) {
-		throw new LogicError(LogicErrorCode.UserNotFound);
+		throw new LogicError('UserNotFound');
 	}
 
 	return user;
@@ -661,7 +638,7 @@ const getPendingEmailUpdate = async (
 	const pending = await c.var.redis.get(emailUpdateKey(userId));
 
 	if (!pending) {
-		throw new LogicError(LogicErrorCode.EmailUpdateNotFound);
+		throw new LogicError('EmailUpdateNotFound');
 	}
 
 	return JSON.parse(pending);
@@ -680,7 +657,7 @@ const sendEmailUpdateCode = async (
 	});
 
 	if (!sent) {
-		throw new LogicError(LogicErrorCode.EmailNotSent);
+		throw new LogicError('EmailNotSent');
 	}
 
 	const pending: PendingEmailUpdate = {

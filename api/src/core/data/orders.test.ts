@@ -1,7 +1,7 @@
 import { describe, expect, test, mock } from 'bun:test';
 
 import { decrementProductQuantities } from './orders';
-import { LogicError, LogicErrorCode } from '../logic/errors';
+import { LogicError } from '../logic/errors';
 
 /**
  * `decrementProductQuantities` runs inside a `prisma.$transaction(...)` and
@@ -44,9 +44,7 @@ describe('decrementProductQuantities', () => {
 		}
 
 		expect(thrown).toBeInstanceOf(LogicError);
-		expect((thrown as LogicError).code).toBe(
-			LogicErrorCode.ProductInsufficientStock
-		);
+		expect((thrown as LogicError).code).toBe('ProductInsufficientStock');
 	});
 
 	test('throws on the first insufficient product even with later valid ones', async () => {

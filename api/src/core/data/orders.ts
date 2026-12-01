@@ -5,7 +5,7 @@ import {
 	OrderStatus
 } from '../../generated/prisma/client';
 import { OrderFilters, orderFiltersToPrismaClause } from '../../utils/queries';
-import { LogicError, LogicErrorCode } from '../logic/errors';
+import { LogicError } from '../logic/errors';
 import { moveMoney } from './ledger';
 import type { PrismaClient, TransactionClient } from '../../config/prisma';
 import * as Shapes from './shapes';
@@ -103,7 +103,7 @@ export const decrementProductQuantities = async (
 		});
 
 		if (res.count === 0) {
-			throw new LogicError(LogicErrorCode.ProductInsufficientStock);
+			throw new LogicError('ProductInsufficientStock');
 		}
 	}
 

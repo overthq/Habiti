@@ -5,13 +5,13 @@ import * as ProductData from '../data/products';
 import * as Shapes from '../data/shapes';
 import type { AppEnv } from '../../types/hono';
 import { ProductStatus } from '../../generated/prisma/client';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 
 export const getCartById = async (c: Context<AppEnv>, cartId: string) => {
 	const cart = await CartData.getCartById(c.var.prisma, cartId);
 
 	if (!cart) {
-		throw new LogicError(LogicErrorCode.CartNotFound);
+		throw new LogicError('CartNotFound');
 	}
 
 	// Allow access if:
@@ -22,10 +22,10 @@ export const getCartById = async (c: Context<AppEnv>, cartId: string) => {
 
 	if (!isOwner && !isGuestCart) {
 		if (!c.var.auth?.id) {
-			throw new LogicError(LogicErrorCode.NotAuthenticated);
+			throw new LogicError('NotAuthenticated');
 		}
 
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	const cartViewerContext = c.var.auth?.id
@@ -49,11 +49,11 @@ export const getCartById = async (c: Context<AppEnv>, cartId: string) => {
 
 export const getCartsByUserId = async (c: Context<AppEnv>, userId: string) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	if (userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	return CartData.getCartsByUserId(c.var.prisma, userId);
@@ -73,7 +73,7 @@ export const addProductToCart = async (
 	const { storeId, productId, quantity, cartId } = input;
 
 	if (quantity <= 0) {
-		throw new LogicError(LogicErrorCode.InvalidQuantity);
+		throw new LogicError('InvalidQuantity');
 	}
 
 	const product = await ProductData.getProductById(
@@ -83,11 +83,11 @@ export const addProductToCart = async (
 	);
 
 	if (product?.status !== ProductStatus.Active) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	if (product.storeId !== storeId) {
-		throw new LogicError(LogicErrorCode.ProductStoreMismatch);
+		throw new LogicError('ProductStoreMismatch');
 	}
 
 	const cartProduct = await CartData.addProductToCart(c.var.prisma, {
@@ -126,17 +126,17 @@ export const removeProductFromCart = async (
 	const { cartId, productId } = input;
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const cart = await CartData.getCartById(c.var.prisma, cartId);
 
 	if (!cart) {
-		throw new LogicError(LogicErrorCode.CartNotFound);
+		throw new LogicError('CartNotFound');
 	}
 
 	if (cart.userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	const cartProduct = await CartData.removeProductFromCart(c.var.prisma, {
@@ -146,7 +146,7 @@ export const removeProductFromCart = async (
 	});
 
 	if (!cartProduct) {
-		throw new LogicError(LogicErrorCode.NotFound);
+		throw new LogicError('NotFound');
 	}
 
 	c.var.services.analytics.track({
@@ -175,21 +175,21 @@ export const updateCartProductQuantity = async (
 	const { cartId, productId, quantity } = input;
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	if (quantity < 0) {
-		throw new LogicError(LogicErrorCode.NegativeQuantity);
+		throw new LogicError('NegativeQuantity');
 	}
 
 	const cart = await CartData.getCartById(c.var.prisma, cartId);
 
 	if (!cart) {
-		throw new LogicError(LogicErrorCode.CartNotFound);
+		throw new LogicError('CartNotFound');
 	}
 
 	if (cart.userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	const cartProduct = await CartData.updateCartProductQuantity(c.var.prisma, {
@@ -223,17 +223,17 @@ export const deleteCart = async (
 	const { cartId } = input;
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const cart = await CartData.getCartById(c.var.prisma, cartId);
 
 	if (!cart) {
-		throw new LogicError(LogicErrorCode.CartNotFound);
+		throw new LogicError('CartNotFound');
 	}
 
 	if (cart.userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	await CartData.deleteCartById(c.var.prisma, cartId);

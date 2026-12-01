@@ -2,7 +2,7 @@ import type { Context, ErrorHandler } from 'hono';
 import * as Sentry from '@sentry/bun';
 import { HTTPException } from 'hono/http-exception';
 
-import { LogicError, logicErrorToApiException } from '../core/logic/errors';
+import { LogicError, logicErrors } from '../core/logic/errors';
 import { AppEnv } from '../types/hono';
 import { rootLogger } from '../services/logger';
 import { metrics, MetricNames } from '../services/metrics';
@@ -12,17 +12,17 @@ export const errorHandler: ErrorHandler = (err, c) => {
 	const logger = ctx.var?.logger ?? rootLogger;
 
 	if (err instanceof LogicError) {
-		const apiException = logicErrorToApiException(err.code);
+		const [status, message] = logicErrors[err.code];
 
 		metrics.inc(MetricNames.ErrorsByClass, {
 			class: 'logic',
 			code: err.code,
-			status: apiException.status
+			status
 		});
 
-		logger.warn({ code: err.code, status: apiException.status }, 'logic_error');
+		logger.warn({ code: err.code, status }, 'logic_error');
 
-		return c.json({ message: apiException.message }, apiException.status);
+		return c.json({ message }, status);
 	}
 
 	if (err instanceof HTTPException) {

@@ -6,7 +6,7 @@ import type { Context } from 'hono';
 import * as SessionData from '../data/sessions';
 import * as AdminSessionData from '../data/adminSessions';
 import { env } from '../../config/env';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 import { runSerializable } from '../../utils/prisma';
 import { timingSafeEqualString } from '../../utils/timingSafe';
 import type { AppEnv, AuthPayload } from '../../types/hono';
@@ -200,11 +200,11 @@ export const rotateRefreshToken = async (
 			typ?: string;
 		};
 	} catch {
-		throw new LogicError(LogicErrorCode.InvalidToken);
+		throw new LogicError('InvalidToken');
 	}
 
 	if (decoded.typ === 'access') {
-		throw new LogicError(LogicErrorCode.InvalidToken);
+		throw new LogicError('InvalidToken');
 	}
 
 	const hash = sha256(token);
@@ -222,11 +222,11 @@ export const rotateRefreshToken = async (
 		});
 
 		if (!stored) {
-			throw new LogicError(LogicErrorCode.InvalidToken);
+			throw new LogicError('InvalidToken');
 		}
 
 		if (!timingSafeEqualString(hash, stored.hashedToken)) {
-			throw new LogicError(LogicErrorCode.InvalidToken);
+			throw new LogicError('InvalidToken');
 		}
 
 		if (stored.sessionId) {
@@ -234,7 +234,7 @@ export const rotateRefreshToken = async (
 				where: { id: stored.sessionId }
 			});
 			if (session?.revoked) {
-				throw new LogicError(LogicErrorCode.TokenReused);
+				throw new LogicError('TokenReused');
 			}
 		}
 
@@ -254,11 +254,11 @@ export const rotateRefreshToken = async (
 				data: { revoked: true }
 			});
 
-			throw new LogicError(LogicErrorCode.TokenReused);
+			throw new LogicError('TokenReused');
 		}
 
 		if (new Date() > stored.expiresAt) {
-			throw new LogicError(LogicErrorCode.TokenExpired);
+			throw new LogicError('TokenExpired');
 		}
 
 		// Mark the old token revoked first.
@@ -311,7 +311,7 @@ export const rotateRefreshToken = async (
 		// their 10-minute TTL.
 		if (
 			error instanceof LogicError &&
-			error.code === LogicErrorCode.TokenReused &&
+			error.code === 'TokenReused' &&
 			decoded.sessionId
 		) {
 			await SessionData.denySession(c.var.redis, decoded.sessionId);
@@ -362,10 +362,10 @@ export const verifyAccessToken = async (token: string) => {
 		const name = (e as any)?.name;
 
 		if (name === 'TokenExpiredError') {
-			throw new LogicError(LogicErrorCode.TokenExpired);
+			throw new LogicError('TokenExpired');
 		}
 
-		throw new LogicError(LogicErrorCode.InvalidToken);
+		throw new LogicError('InvalidToken');
 	}
 };
 
@@ -454,7 +454,7 @@ const decodeAdminToken = (token: string) => {
 	try {
 		return jwt.verify(token, env.JWT_SECRET) as DecodedAdminToken;
 	} catch {
-		throw new LogicError(LogicErrorCode.InvalidToken);
+		throw new LogicError('InvalidToken');
 	}
 };
 
@@ -465,7 +465,7 @@ export const rotateAdminRefreshToken = async (
 	const decoded = decodeAdminToken(token);
 
 	if (decoded.role !== 'admin' || decoded.typ === 'access') {
-		throw new LogicError(LogicErrorCode.InvalidToken);
+		throw new LogicError('InvalidToken');
 	}
 
 	const hash = sha256(token);
@@ -476,11 +476,11 @@ export const rotateAdminRefreshToken = async (
 		});
 
 		if (!stored) {
-			throw new LogicError(LogicErrorCode.InvalidToken);
+			throw new LogicError('InvalidToken');
 		}
 
 		if (!timingSafeEqualString(hash, stored.hashedToken)) {
-			throw new LogicError(LogicErrorCode.InvalidToken);
+			throw new LogicError('InvalidToken');
 		}
 
 		if (stored.sessionId) {
@@ -489,7 +489,7 @@ export const rotateAdminRefreshToken = async (
 			});
 
 			if (session?.revoked) {
-				throw new LogicError(LogicErrorCode.TokenReused);
+				throw new LogicError('TokenReused');
 			}
 		}
 
@@ -504,11 +504,11 @@ export const rotateAdminRefreshToken = async (
 				data: { revoked: true }
 			});
 
-			throw new LogicError(LogicErrorCode.TokenReused);
+			throw new LogicError('TokenReused');
 		}
 
 		if (new Date() > stored.expiresAt) {
-			throw new LogicError(LogicErrorCode.TokenExpired);
+			throw new LogicError('TokenExpired');
 		}
 
 		await tx.adminRefreshToken.update({
@@ -554,7 +554,7 @@ export const rotateAdminRefreshToken = async (
 	}).catch(async (error: unknown) => {
 		if (
 			error instanceof LogicError &&
-			error.code === LogicErrorCode.TokenReused &&
+			error.code === 'TokenReused' &&
 			decoded.sessionId
 		) {
 			await SessionData.denySession(c.var.redis, decoded.sessionId);
@@ -568,7 +568,7 @@ export const rotateAdminRefreshToken = async (
 	});
 
 	if (!admin) {
-		throw new LogicError(LogicErrorCode.AdminNotFound);
+		throw new LogicError('AdminNotFound');
 	}
 
 	const newAccessToken = await generateAccessToken({

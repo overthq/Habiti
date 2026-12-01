@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 
 import { rotateRefreshToken } from './auth';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 import { env } from '../../config/env';
 import { createFakeRedis } from '../../test/helpers';
 
@@ -164,7 +164,7 @@ describe('rotateRefreshToken', () => {
 		try {
 			await rotateRefreshToken(c, token1);
 		} catch (err) {
-			expect((err as LogicError).code).toBe(LogicErrorCode.TokenReused);
+			expect((err as LogicError).code).toBe('TokenReused');
 		}
 
 		// Both the session AND every refresh token under it are revoked.
@@ -195,7 +195,7 @@ describe('rotateRefreshToken', () => {
 		session.revoked = true;
 
 		expect(rotateRefreshToken(c, token)).rejects.toMatchObject({
-			code: LogicErrorCode.TokenReused
+			code: 'TokenReused'
 		});
 	});
 
@@ -213,7 +213,7 @@ describe('rotateRefreshToken', () => {
 			throw new Error('Expected rotation to throw');
 		} catch (err) {
 			expect(err).toBeInstanceOf(LogicError);
-			expect((err as LogicError).code).toBe(LogicErrorCode.TokenReused);
+			expect((err as LogicError).code).toBe('TokenReused');
 		}
 
 		// Token wasn't issued — original is still un-revoked because we
@@ -237,7 +237,7 @@ describe('rotateRefreshToken', () => {
 			throw new Error('Expected rotation to throw');
 		} catch (err) {
 			expect(err).toBeInstanceOf(LogicError);
-			expect((err as LogicError).code).toBe(LogicErrorCode.TokenExpired);
+			expect((err as LogicError).code).toBe('TokenExpired');
 		}
 	});
 
@@ -255,7 +255,7 @@ describe('rotateRefreshToken', () => {
 			throw new Error('Expected rotation to throw');
 		} catch (err) {
 			expect(err).toBeInstanceOf(LogicError);
-			expect((err as LogicError).code).toBe(LogicErrorCode.InvalidToken);
+			expect((err as LogicError).code).toBe('InvalidToken');
 		}
 	});
 
@@ -269,7 +269,7 @@ describe('rotateRefreshToken', () => {
 			throw new Error('Expected rotation to throw');
 		} catch (err) {
 			expect(err).toBeInstanceOf(LogicError);
-			expect((err as LogicError).code).toBe(LogicErrorCode.InvalidToken);
+			expect((err as LogicError).code).toBe('InvalidToken');
 		}
 	});
 
@@ -281,7 +281,7 @@ describe('rotateRefreshToken', () => {
 			throw new Error('Expected rotation to throw');
 		} catch (err) {
 			expect(err).toBeInstanceOf(LogicError);
-			expect((err as LogicError).code).toBe(LogicErrorCode.InvalidToken);
+			expect((err as LogicError).code).toBe('InvalidToken');
 		}
 	});
 });

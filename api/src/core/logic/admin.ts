@@ -4,7 +4,7 @@ import * as AuthLogic from './auth';
 import * as AdminSessionData from '../data/adminSessions';
 import * as SessionData from '../data/sessions';
 import type { AppEnv } from '../../types/hono';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 import { OrderStatus, ProductStatus } from '../../generated/prisma/client';
 
 interface AdminLoginInput {
@@ -24,7 +24,7 @@ export const adminLogin = async (
 	});
 
 	if (!admin) {
-		throw new LogicError(LogicErrorCode.AdminNotFound);
+		throw new LogicError('AdminNotFound');
 	}
 
 	const correct = await AuthLogic.verifyPassword(
@@ -33,7 +33,7 @@ export const adminLogin = async (
 	);
 
 	if (!correct) {
-		throw new LogicError(LogicErrorCode.InvalidCredentials);
+		throw new LogicError('InvalidCredentials');
 	}
 
 	const refreshResult = await AuthLogic.generateAdminRefreshToken(
@@ -186,7 +186,7 @@ export const bulkDeleteStores = async (c: Context<AppEnv>, ids: string[]) => {
 
 export const getAdminSessions = async (c: Context<AppEnv>) => {
 	if (!c.var.auth?.id || !c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	return c.var.prisma.adminSession.findMany({
@@ -200,7 +200,7 @@ export const revokeAdminSession = async (
 	sessionId: string
 ) => {
 	if (!c.var.auth?.id || !c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	const session = await c.var.prisma.adminSession.findUnique({
@@ -208,7 +208,7 @@ export const revokeAdminSession = async (
 	});
 
 	if (!session || session.adminId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.SessionNotFound);
+		throw new LogicError('SessionNotFound');
 	}
 
 	await AdminSessionData.revokeAdminSession(c.var.prisma, sessionId);
@@ -218,7 +218,7 @@ export const revokeAdminSession = async (
 /** Admin read of any user's active sessions. */
 export const getUserSessions = async (c: Context<AppEnv>, userId: string) => {
 	if (!c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	return SessionData.getUserSessions(c.var.prisma, userId);
