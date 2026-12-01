@@ -1,4 +1,3 @@
-import React from 'react';
 import { View, Pressable, StyleSheet } from 'react-native';
 import { Icon, Typography, useTheme } from '@habiti/components';
 import { NativeStackHeaderProps } from '@react-navigation/native-stack';

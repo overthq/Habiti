@@ -2,7 +2,6 @@ import { Button, Screen, TextButton, Typography } from '@habiti/components';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
-import React from 'react';
 import { Alert, Platform } from 'react-native';
 
 const OnboardingPushNotifications = () => {
