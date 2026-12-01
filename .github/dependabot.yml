@@ -2,9 +2,37 @@ version: 2
 
 updates:
   - package-ecosystem: "bun"
-    directories:
-      - "/"
-      - "/api"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+    # Expo picks these versions: update with `bunx expo install --fix`.
+    ignore:
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-gesture-handler"
+      - dependency-name: "react-native-keyboard-controller"
+      - dependency-name: "react-native-pager-view"
+      - dependency-name: "react-native-reanimated"
+      - dependency-name: "react-native-safe-area-context"
+      - dependency-name: "react-native-screens"
+      - dependency-name: "react-native-svg"
+      - dependency-name: "react-native-web"
+      - dependency-name: "react-native-webview"
+      - dependency-name: "react-native-worklets"
+      - dependency-name: "@react-native-async-storage/async-storage"
+      - dependency-name: "@react-native-masked-view/masked-view"
+      - dependency-name: "@sentry/react-native"
+      - dependency-name: "@shopify/flash-list"
+  - package-ecosystem: "bun"
+    directory: "/api"
     schedule:
       interval: "weekly"
     groups:
