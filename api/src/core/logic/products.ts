@@ -446,6 +446,22 @@ export const createProductOption = async (
 	return productOption;
 };
 
+const assertStoreOwnsCategories = async (
+	c: Context<AppEnv>,
+	storeId: string,
+	categoryIds: string[]
+) => {
+	const ids = [...new Set(categoryIds)];
+
+	const owned = await c.var.prisma.storeProductCategory.count({
+		where: { id: { in: ids }, storeId }
+	});
+
+	if (owned !== ids.length) {
+		throw new LogicError(LogicErrorCode.NotFound);
+	}
+};
+
 interface UpdateProductCategoriesInput {
 	productId: string;
 	addCategoryIds: string[];
@@ -475,6 +491,8 @@ export const updateProductCategories = async (
 	if (c.var.storeId && c.var.storeId !== existingProduct.storeId) {
 		throw new LogicError(LogicErrorCode.ProductStoreMismatch);
 	}
+
+	await assertStoreOwnsCategories(c, existingProduct.storeId, addCategoryIds);
 
 	const product = await ProductData.updateProductCategories(
 		c.var.prisma,
@@ -557,6 +575,8 @@ export const updateStoreProductCategory = async (
 		throw new LogicError(LogicErrorCode.ProductStoreNotFound);
 	}
 
+	await assertStoreOwnsCategories(c, c.var.storeId, [categoryId]);
+
 	const category = await ProductData.updateStoreProductCategory(
 		c.var.prisma,
 		categoryId,
@@ -594,6 +614,8 @@ export const deleteStoreProductCategory = async (
 	if (!c.var.storeId) {
 		throw new LogicError(LogicErrorCode.ProductStoreNotFound);
 	}
+
+	await assertStoreOwnsCategories(c, c.var.storeId, [categoryId]);
 
 	const category = await ProductData.deleteStoreProductCategory(
 		c.var.prisma,
