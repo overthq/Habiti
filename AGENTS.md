@@ -58,6 +58,8 @@ bun e2e:dashboard    # Maestro; needs `bun stack --e2e` and the dev client on a 
 bun run --cwd api test  # Against the e2e database; needs Postgres, and refuses any other database
 ```
 
+The API's tests for features are in `api/tests`, one file per feature, against real Postgres with the fake Paystack. Tests for pure logic sit next to the code. Don't fake Prisma: a fake passes when the query or the transaction is wrong.
+
 Tests build their state through `scenarios` in `api/src/test/factories.ts` and then act and assert only through the UI. Before writing, running or debugging an e2e test, or driving a running app to check a change, use the `e2e` skill.
 
 ## Architecture Overview
@@ -138,6 +140,7 @@ web/
 ```
 api/
 ├── prisma/                   # Prisma schema and migrations
+├── tests/                    # Feature tests against Postgres
 ├── src/
 │   ├── core/                 # Domain layer
 │   │   ├── data/             # Prisma access, one module per entity

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 
-import prisma from '../../config/prisma';
+import prisma from '../src/config/prisma';
 import {
 	EntryDirection,
 	LedgerReason,
@@ -8,16 +8,19 @@ import {
 	PayoutStatus,
 	TransactionStatus,
 	TransactionType
-} from '../../generated/prisma/client';
-import { getCustomerCredit, recalculateStoreBalance } from './ledger';
-import { updateOrderStatus } from './orders';
+} from '../src/generated/prisma/client';
+import {
+	getCustomerCredit,
+	recalculateStoreBalance
+} from '../src/core/data/ledger';
+import { updateOrderStatus } from '../src/core/data/orders';
 import {
 	createPayout,
 	markTransferFailed,
 	markTransferSuccessful
-} from './transactions';
-import { transitionOrderToPending } from '../logic/payments';
-import { runSerializable } from '../../utils/prisma';
+} from '../src/core/data/transactions';
+import { transitionOrderToPending } from '../src/core/logic/payments';
+import { runSerializable } from '../src/utils/prisma';
 
 // Runs against real Postgres, because the balance recalculation and the
 // ledger's triggers only exist there.

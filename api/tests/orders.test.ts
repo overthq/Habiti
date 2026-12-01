@@ -1,14 +1,17 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 
-import prisma from '../../config/prisma';
-import { OrderStatus } from '../../generated/prisma/client';
-import * as OrderData from '../data/orders';
-import { scenarios } from '../../test/factories';
-import { createTestApp } from '../../test/helpers';
+import prisma from '../src/config/prisma';
+import { OrderStatus } from '../src/generated/prisma/client';
+import * as OrderData from '../src/core/data/orders';
+import { scenarios } from '../src/test/factories';
+import { handleChargeSuccess } from '../src/core/logic/payments';
+import { AccessTokenRole } from '../src/core/logic/auth';
+import { rootLogger } from '../src/services/logger';
+import { createTestApp } from '../src/test/helpers';
 
 type Shop = Awaited<ReturnType<typeof scenarios.storeWithProducts>>;
 
-const { send } = createTestApp({ prisma });
+const { send, services } = createTestApp({ prisma });
 
 const order = (
 	shopper: { id: string },
@@ -159,5 +162,84 @@ describe('ordering guards', () => {
 				where: { idempotencyKey: `order:${order.id}:completed` }
 			})
 		).toBe(0);
+	});
+});
+
+const admin = { role: AccessTokenRole.Admin };
+
+const bulk = (ids: string[], value: string) =>
+	send('POST', '/admin/orders/bulk', {
+		as: admin,
+		body: { ids, field: 'status', value }
+	});
+
+const orderStatus = async (id: string) =>
+	(await prisma.order.findUniqueOrThrow({ where: { id } })).status;
+
+const moves = async (orderId: string) =>
+	(
+		await prisma.ledgerTransaction.findMany({
+			where: { orderId },
+			select: { idempotencyKey: true },
+			orderBy: { idempotencyKey: 'asc' }
+		})
+	).map(move => move.idempotencyKey.replace(`order:${orderId}:`, ''));
+
+describe('an order never advances without its money', () => {
+	test('an admin marking an order paid records the payment once', async () => {
+		const { orders } = await scenarios.storeWithOrders(prisma);
+		const { id } = orders.unpaid;
+		const order = await prisma.order.update({
+			where: { id },
+			data: { serviceFee: 10_000 }
+		});
+
+		const paid = await send('PUT', `/admin/orders/${id}`, {
+			as: admin,
+			body: { status: 'Pending' }
+		});
+
+		expect(paid.status).toBe(200);
+		expect(await moves(id)).toEqual(['paid', 'paid:fee']);
+
+		await handleChargeSuccess(
+			{ var: { prisma, services, logger: rootLogger } } as any,
+			{
+				reference: 'late-charge',
+				amount: order.total + order.transactionFee + order.serviceFee,
+				currency: 'NGN',
+				orderId: id
+			} as any
+		);
+
+		expect(await moves(id)).toEqual(['paid', 'paid:fee']);
+	});
+
+	test('a bulk update moves money and stock, and skips what it cannot do', async () => {
+		const { orders, products } = await scenarios.storeWithOrders(prisma);
+		const stock = async () =>
+			(
+				await prisma.product.findUniqueOrThrow({
+					where: { id: products[0].id }
+				})
+			).quantity;
+		const before = await stock();
+
+		const cancelled = await bulk(
+			[orders.pending.id, orders.completed.id],
+			'Cancelled'
+		);
+		const completed = await bulk([orders.readyForPickup.id], 'Completed');
+
+		expect(cancelled).toEqual({ status: 200, body: { count: 1 } });
+		expect(completed).toEqual({ status: 200, body: { count: 1 } });
+		expect(await orderStatus(orders.pending.id)).toBe('Cancelled');
+		expect(await orderStatus(orders.completed.id)).toBe('Completed');
+		expect(await moves(orders.pending.id)).toEqual(['paid', 'refunded']);
+		expect(await moves(orders.readyForPickup.id)).toEqual([
+			'completed',
+			'paid'
+		]);
+		expect(await stock()).toBe(before + 1);
 	});
 });
