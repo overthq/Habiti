@@ -3,7 +3,6 @@ import { describe, expect, test, mock } from 'bun:test';
 import { createPayoutTransaction, getStoreBalance } from './transactions';
 import { computeAvailableBalance } from '../data/transactions';
 import { LogicErrorCode } from './errors';
-import { LedgerReason } from '../../generated/prisma/client';
 import { createFakeLedgerDb } from '../../test/fakeLedger';
 
 /**

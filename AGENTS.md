@@ -1,6 +1,6 @@
-# CLAUDE.md
+# AGENTS.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to coding agents working with code in this repository.
 
 ## Overview
 
@@ -169,6 +169,6 @@ api/
 
 - Modularity: Avoid tangling separate concerns too tightly. This however, is not a recommendation of extreme OOP (particularly inheritance). Make features composable and independently testable.
 - Files over folders: Avoid creating new files for everything. Scope related functions in the same file, especially when they are not imported elsewhere. For example, screen files should contain everything that is needed to render the screen, except components that are reused elsewhere.
-- Comments: names and structure carry the meaning. A comment records only what the code cannot show: a workaround for an external bug, a constraint imposed from outside, or why the obvious approach fails. Keep each one to a line or two. Usage and how-to text belongs in `--help` output, CLAUDE.md or a skill, never in a file header. Before reporting work as done, reread every comment in your diff and delete each one that a careful reader could reconstruct from the code.
+- Comments: names and structure carry the meaning. A comment records only what the code cannot show: a workaround for an external bug, a constraint imposed from outside, or why the obvious approach fails. Keep each one to a line or two. Usage and how-to text belongs in `--help` output, AGENTS.md or a skill, never in a file header. Before reporting work as done, reread every comment in your diff and delete each one that a careful reader could reconstruct from the code.
 - Justify the existence of a function: Don't just write helpers or utils for small issues.
 - Keep functions large, until there is a reason to break it up. It is easier to read logic functions when all the moving parts are in plain sight.

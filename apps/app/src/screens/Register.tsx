@@ -5,7 +5,6 @@ import {
 	Typography,
 	Screen
 } from '@habiti/components';
-import React from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
