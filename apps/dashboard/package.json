@@ -1,6 +1,6 @@
 {
 	"name": "@habiti/dashboard",
-	"version": "1.0.0",
+	"version": "1.0.3",
 	"private": true,
 	"main": "index.ts",
 	"license": "GPL-3.0-or-later",
@@ -17,8 +17,8 @@
 	"dependencies": {
 		"@gorhom/bottom-sheet": "^5.2.14",
 		"@habiti/common": "workspace:*",
-		"@habiti/data": "workspace:*",
 		"@habiti/components": "workspace:*",
+		"@habiti/data": "workspace:*",
 		"@hookform/resolvers": "^7.0.9",
 		"@react-native-async-storage/async-storage": "2.2.0",
 		"@react-native-masked-view/masked-view": "0.3.2",
@@ -34,6 +34,7 @@
 		"date-fns": "^4.4.0",
 		"expo": "~58.0.23",
 		"expo-apple-authentication": "~58.0.2",
+		"expo-application": "~58.1.2",
 		"expo-constants": "~58.0.12",
 		"expo-dev-client": "~58.0.14",
 		"expo-device": "~58.0.5",

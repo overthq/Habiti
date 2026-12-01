@@ -108,7 +108,7 @@
     },
     "apps/app": {
       "name": "@habiti/app",
-      "version": "1.0.0",
+      "version": "1.0.3",
       "dependencies": {
         "@gorhom/bottom-sheet": "^5.2.14",
         "@habiti/common": "workspace:*",
@@ -130,6 +130,7 @@
         "date-fns": "^4.4.0",
         "expo": "~58.0.23",
         "expo-apple-authentication": "~58.0.2",
+        "expo-application": "~58.1.2",
         "expo-constants": "~58.0.15",
         "expo-dev-client": "~58.0.18",
         "expo-device": "~58.0.5",
@@ -173,7 +174,7 @@
     },
     "apps/dashboard": {
       "name": "@habiti/dashboard",
-      "version": "1.0.0",
+      "version": "1.0.3",
       "dependencies": {
         "@gorhom/bottom-sheet": "^5.2.14",
         "@habiti/common": "workspace:*",
@@ -194,6 +195,7 @@
         "date-fns": "^4.4.0",
         "expo": "~58.0.23",
         "expo-apple-authentication": "~58.0.2",
+        "expo-application": "~58.1.2",
         "expo-constants": "~58.0.12",
         "expo-dev-client": "~58.0.14",
         "expo-device": "~58.0.5",
