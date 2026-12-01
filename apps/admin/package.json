@@ -18,7 +18,7 @@
 		"@habiti/common": "workspace:*",
 		"@habiti/data": "workspace:*",
 		"@cloudflare/vite-plugin": "^1.26.0",
-		"@hookform/resolvers": "^5.2.2",
+		"@hookform/resolvers": "^7.0.9",
 		"@paystack/inline-js": "^2.22.8",
 		"@radix-ui/react-accordion": "^1.2.11",
 		"@radix-ui/react-alert-dialog": "^1.1.14",
