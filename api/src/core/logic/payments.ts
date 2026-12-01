@@ -24,7 +24,7 @@ import {
 
 import { NotificationType } from '../notifications';
 
-import * as CorePayments from '../payments';
+import * as Paystack from '../../lib/paystack';
 
 import {
 	ChargeEventSchema,
@@ -33,12 +33,6 @@ import {
 	TransferSuccessPayload,
 	type ChargeEvent
 } from '../payments/validation';
-import type {
-	ChargeAuthorizationOptions,
-	InitialChargeOptions,
-	PayAccountOptions,
-	VerifyTransferOptions
-} from '../payments/types';
 
 import type { AppEnv } from '../../types/hono';
 import { pollUntil } from '../../utils/poll';
@@ -402,7 +396,7 @@ export const verifyTransaction = async (
 	c: Context<AppEnv>,
 	reference: string
 ) => {
-	const { data, status } = await CorePayments.verifyTransaction(reference);
+	const { data, status } = await Paystack.verifyTransaction(reference);
 
 	if (status === true && data.status === 'success') {
 		return await handleChargeSuccess(c, ChargeEventSchema.parse(data));
@@ -417,25 +411,22 @@ const TERMINAL_TRANSFER_FAILURE_STATUSES = new Set([
 
 export const verifyTransfer = async (
 	c: Context<AppEnv>,
-	options: VerifyTransferOptions
+	{ transferId }: { transferId: string }
 ) => {
-	const { data, status } = await CorePayments.verifyTransfer(options);
+	const { data, status } = await Paystack.verifyTransfer(transferId);
 
 	if (status !== true) {
 		return data;
 	}
 
 	if (data.status === 'success') {
-		await TransactionData.markTransferSuccessful(
-			c.var.prisma,
-			options.transferId
-		);
+		await TransactionData.markTransferSuccessful(c.var.prisma, transferId);
 
 		return data;
 	}
 
 	if (TERMINAL_TRANSFER_FAILURE_STATUSES.has(data.status)) {
-		await TransactionData.markTransferFailed(c.var.prisma, options.transferId, {
+		await TransactionData.markTransferFailed(c.var.prisma, transferId, {
 			failureReason: `Paystack transfer status: ${data.status}`
 		});
 
@@ -448,9 +439,9 @@ export const verifyTransfer = async (
 
 export const chargeAuthorization = async (
 	c: Context<AppEnv>,
-	options: ChargeAuthorizationOptions
+	options: Paystack.ChargeAuthorizationOptions
 ) => {
-	const data = await CorePayments.chargeAuthorization(options);
+	const data = await Paystack.chargeAuthorization(options);
 
 	if (env.NODE_ENV !== 'production') {
 		pollUntil(() => verifyTransaction(c, data.data.reference), {
@@ -462,11 +453,21 @@ export const chargeAuthorization = async (
 	return data;
 };
 
+interface InitialChargeOptions {
+	email: string;
+	amount: number;
+	orderId: string | undefined;
+}
+
 export const initialCharge = async (
 	c: Context<AppEnv>,
 	options: InitialChargeOptions
 ) => {
-	const data = await CorePayments.initialCharge(options);
+	const data = await Paystack.initializeTransaction({
+		email: options.email,
+		amount: options.amount,
+		...(options.orderId && { metadata: { orderId: options.orderId } })
+	});
 
 	if (env.NODE_ENV !== 'production') {
 		pollUntil(() => verifyTransaction(c, data.data.reference), {
@@ -480,9 +481,9 @@ export const initialCharge = async (
 
 export const payAccount = async (
 	c: Context<AppEnv>,
-	options: PayAccountOptions
+	options: Paystack.TransferOptions
 ) => {
-	const data = await CorePayments.payAccount(options);
+	const data = await Paystack.transfer(options);
 
 	if (env.NODE_ENV !== 'production') {
 		pollUntil(

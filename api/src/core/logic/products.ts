@@ -168,13 +168,6 @@ export const getProductReviews = async (
 	});
 };
 
-export const getProductsByStoreId = async (
-	c: Context<AppEnv>,
-	storeId: string
-) => {
-	return ProductData.getProductsByStoreId(c.var.prisma, storeId);
-};
-
 interface ArchiveProductInput {
 	productId: string;
 }
@@ -297,37 +290,6 @@ export const addToWatchlist = async (
 	return watchlistItem;
 };
 
-interface RemoveFromWatchlistInput {
-	productId: string;
-}
-
-export const removeFromWatchlist = async (
-	c: Context<AppEnv>,
-	input: RemoveFromWatchlistInput
-) => {
-	const auth = requireUser(c);
-	const { productId } = input;
-
-	const product = await ProductData.getProductById(
-		c.var.prisma,
-		productId,
-		c.var.isAdmin
-	);
-
-	if (!product) {
-		throw new LogicError('ProductNotFound');
-	}
-
-	await ProductData.removeFromWatchlist(c.var.prisma, auth.id, productId);
-
-	track(c, 'product_removed_from_watchlist', product.storeId, {
-		productId,
-		productName: product.name
-	});
-
-	return product;
-};
-
 export const getRelatedProducts = async (
 	c: Context<AppEnv>,
 	productId: string
@@ -365,45 +327,6 @@ export const getRelatedProducts = async (
 		select: Shapes.product,
 		take: 5
 	});
-};
-
-interface CreateProductOptionInput {
-	productId: string;
-	name: string;
-	description: string | undefined;
-}
-
-export const createProductOption = async (
-	c: Context<AppEnv>,
-	input: CreateProductOptionInput
-) => {
-	const { productId, name, description } = input;
-
-	const product = await ProductData.getProductById(
-		c.var.prisma,
-		productId,
-		c.var.isAdmin
-	);
-
-	if (!product) {
-		throw new LogicError('ProductNotFound');
-	}
-
-	assertStoreScope(c, product.storeId);
-
-	const productOption = await ProductData.createProductOption(c.var.prisma, {
-		productId,
-		name,
-		description
-	});
-
-	track(c, 'product_option_created', product.storeId, {
-		productId,
-		optionName: name,
-		hasDescription: !!description
-	});
-
-	return productOption;
 };
 
 const assertStoreOwnsCategories = async (

@@ -90,7 +90,7 @@ const withLogging = async <T>(
 	);
 };
 
-interface ChargeAuthorizationOptions {
+export interface ChargeAuthorizationOptions {
 	authorizationCode: string;
 	email: string;
 	amount: string;
@@ -152,7 +152,7 @@ export const initializeTransaction = async (
 	});
 };
 
-interface TransferOptions {
+export interface TransferOptions {
 	amount: string;
 	reference: string;
 	recipient: string;
@@ -235,36 +235,6 @@ export const verifyTransfer = async (reference: string) => {
 	});
 };
 
-interface FinalizeTransferOptions {
-	transferCode: string;
-	otp: string;
-}
-
-export interface FinalizeTransferResponse {
-	status: boolean;
-	message: string;
-	data: {
-		status: string;
-		reason: string;
-		transfer_code: string;
-	};
-}
-
-export const finalizeTransfer = async (options: FinalizeTransferOptions) => {
-	const body = {
-		transfer_code: options.transferCode,
-		otp: options.otp
-	};
-
-	return withLogging('finalizeTransfer', body, async () => {
-		const response = await client.post<FinalizeTransferResponse>(
-			'/transfer/finalize_transfer',
-			body
-		);
-		return response.data;
-	});
-};
-
 interface ResolveAccountNumberOptions {
 	accountNumber: string;
 	bankCode: string;
@@ -330,13 +300,6 @@ export const createTransferRecipient = async (
 			'/transferrecipient',
 			body
 		);
-		return response.data;
-	});
-};
-
-export const listBanks = async () => {
-	return withLogging('listBanks', {}, async () => {
-		const response = await client.get('/bank?currency=NGN');
 		return response.data;
 	});
 };

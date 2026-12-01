@@ -105,27 +105,3 @@ export const removeStoreManager = async (
 		}
 	});
 };
-
-export const getStoresByUserId = async (
-	prisma: PrismaClient,
-	userId: string
-) => {
-	const stores = await prisma.store.findMany({
-		where: { managers: { some: { managerId: userId } } },
-		select: Shapes.store
-	});
-
-	return stores;
-};
-
-export const getFollowedStores = async (
-	prisma: PrismaClient,
-	userId: string
-) => {
-	const followedStores = await prisma.storeFollower.findMany({
-		where: { followerId: userId },
-		select: { store: { select: Shapes.store } }
-	});
-
-	return followedStores.map(f => f.store);
-};

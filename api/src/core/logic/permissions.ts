@@ -42,21 +42,3 @@ export const assertStoreScope = (
 
 	return { storeId: c.var.storeId, userId };
 };
-
-export const canManageStore = async (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
-
-	if (!c.var.storeId) {
-		throw new LogicError('Forbidden');
-	}
-
-	const storeManager = await c.var.prisma.storeManager.findUnique({
-		where: {
-			storeId_managerId: { managerId: c.var.auth.id, storeId: c.var.storeId }
-		}
-	});
-
-	return !!storeManager;
-};

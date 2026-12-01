@@ -1,6 +1,5 @@
 import type { Context } from 'hono';
 
-import * as CardData from '../data/cards';
 import * as OrderData from '../data/orders';
 import * as Shapes from '../data/shapes';
 import * as UserData from '../data/users';
@@ -59,33 +58,6 @@ export const authorizeCard = async (
 	});
 
 	return { id: data.access_code, ...data };
-};
-
-export const getCardsByUserId = async (c: Context<AppEnv>, userId: string) => {
-	const auth = requireUser(c);
-
-	if (userId !== auth.id) {
-		throw new LogicError('Forbidden');
-	}
-
-	return CardData.getCardsByUserId(c.var.prisma, userId);
-};
-
-export const getCardById = async (c: Context<AppEnv>, cardId: string) => {
-	const auth = requireUser(c);
-	const card = await c.var.prisma.card.findUnique({
-		where: { id: cardId }
-	});
-
-	if (!card) {
-		throw new LogicError('CardNotFound');
-	}
-
-	if (card.userId !== auth.id) {
-		throw new LogicError('Forbidden');
-	}
-
-	return card;
 };
 
 interface DeleteCardInput {

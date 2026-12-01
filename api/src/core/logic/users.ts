@@ -12,9 +12,6 @@ import { timingSafeEqualString } from '../../utils/timingSafe';
 import * as UserData from '../data/users';
 import { getCustomerCredit, moveMoney } from '../data/ledger';
 import { runSerializable } from '../../utils/prisma';
-import * as StoreData from '../data/stores';
-import * as CartData from '../data/carts';
-import * as CardData from '../data/cards';
 import * as SessionData from '../data/sessions';
 import * as Shapes from '../data/shapes';
 
@@ -27,7 +24,6 @@ import { EmailType } from '../../services/email';
 
 import type { AppEnv } from '../../types/hono';
 import { track } from '../analytics';
-import type { CreateUserParams } from '../data/users';
 import { LogicError } from './errors';
 import { requireUser } from './permissions';
 import {
@@ -229,10 +225,15 @@ export const withdrawUserCredit = async (
 	return { balance: Number(balance) };
 };
 
-export const getFollowedStores = (c: Context<AppEnv>) => {
+export const getFollowedStores = async (c: Context<AppEnv>) => {
 	const auth = requireUser(c);
 
-	return StoreData.getFollowedStores(c.var.prisma, auth.id);
+	const followedStores = await c.var.prisma.storeFollower.findMany({
+		where: { followerId: auth.id },
+		select: { store: { select: Shapes.store } }
+	});
+
+	return followedStores.map(({ store }) => store);
 };
 
 export const getManagedStores = async (c: Context<AppEnv>) => {
@@ -284,13 +285,27 @@ export const getCarts = (
 ) => {
 	const auth = requireUser(c);
 
-	return CartData.getCartsByUserId(c.var.prisma, auth.id, query);
+	return c.var.prisma.cart.findMany({
+		...query,
+		where: { ...query.where, userId: auth.id },
+		select: {
+			...Shapes.cart,
+			products: {
+				select: { ...Shapes.cartProduct, product: { select: Shapes.product } }
+			},
+			store: { select: Shapes.store }
+		}
+	});
 };
 
 export const getCards = (c: Context<AppEnv>) => {
 	const auth = requireUser(c);
 
-	return CardData.getCardsByUserId(c.var.prisma, auth.id);
+	return c.var.prisma.card.findMany({
+		where: { userId: auth.id },
+		orderBy: { createdAt: 'desc' },
+		select: Shapes.card
+	});
 };
 
 export const getDeliveryAddresses = (c: Context<AppEnv>) => {
@@ -304,10 +319,6 @@ export const getDeliveryAddresses = (c: Context<AppEnv>) => {
 
 export const getUserByEmail = (c: Context<AppEnv>, email: string) => {
 	return UserData.getUserByEmail(c.var.prisma, email);
-};
-
-export const createUser = (c: Context<AppEnv>, input: CreateUserParams) => {
-	return UserData.createUser(c.var.prisma, input);
 };
 
 export const createAnonymousUser = (c: Context<AppEnv>) => {
