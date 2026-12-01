@@ -13,7 +13,6 @@ import * as UserData from '../data/users';
 import { getCustomerCredit, moveMoney } from '../data/ledger';
 import { runSerializable } from '../../utils/prisma';
 import * as StoreData from '../data/stores';
-import * as OrderData from '../data/orders';
 import * as CartData from '../data/carts';
 import * as CardData from '../data/cards';
 import * as SessionData from '../data/sessions';
@@ -31,7 +30,10 @@ import { track } from '../analytics';
 import type { CreateUserParams } from '../data/users';
 import { LogicError } from './errors';
 import { requireUser } from './permissions';
-import { UserFilters } from '../../utils/queries';
+import {
+	userFiltersToPrismaClause,
+	type UserFilters
+} from '../../utils/queries';
 
 export const register = async (c: Context<AppEnv>, args: unknown) => {
 	const { data, error } = registerBodySchema.safeParse(args);
@@ -95,7 +97,13 @@ export const login = async (c: Context<AppEnv>, input: LoginInput) => {
 };
 
 export const getUsers = (c: Context<AppEnv>, filters?: UserFilters) => {
-	return UserData.getUsers(c.var.prisma, filters);
+	const { where, orderBy } = userFiltersToPrismaClause(filters);
+
+	return c.var.prisma.user.findMany({
+		where,
+		orderBy: orderBy ?? { createdAt: 'desc' },
+		select: Shapes.adminUser
+	});
 };
 
 export const getCurrentUser = (c: Context<AppEnv>) => {
@@ -227,10 +235,15 @@ export const getFollowedStores = (c: Context<AppEnv>) => {
 	return StoreData.getFollowedStores(c.var.prisma, auth.id);
 };
 
-export const getManagedStores = (c: Context<AppEnv>) => {
+export const getManagedStores = async (c: Context<AppEnv>) => {
 	const auth = requireUser(c);
 
-	return UserData.getManagedStores(c.var.prisma, auth.id);
+	const managedStores = await c.var.prisma.storeManager.findMany({
+		where: { managerId: auth.id },
+		select: { store: { select: Shapes.store } }
+	});
+
+	return managedStores.map(({ store }) => store);
 };
 
 export const getUserById = (c: Context<AppEnv>, userId: string) => {
@@ -243,7 +256,26 @@ export const getOrders = (
 ) => {
 	const auth = requireUser(c);
 
-	return OrderData.getOrdersByUserId(c.var.prisma, auth.id, query);
+	return c.var.prisma.order.findMany({
+		orderBy: { createdAt: 'desc' },
+		...query,
+		where: { ...query.where, userId: auth.id },
+		select: {
+			...Shapes.order,
+			store: {
+				select: {
+					...Shapes.store,
+					addresses: { select: Shapes.address, take: 1 }
+				}
+			},
+			products: {
+				select: {
+					...Shapes.orderProduct,
+					product: { select: Shapes.product }
+				}
+			}
+		}
+	});
 };
 
 export const getCarts = (

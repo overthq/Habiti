@@ -3,10 +3,14 @@ import type { Context } from 'hono';
 import { ProductStatus } from '../../generated/prisma/client';
 import type { StripUndefined } from '../../utils/objects';
 import * as ProductData from '../data/products';
+import * as Shapes from '../data/shapes';
 
 import type { AppEnv } from '../../types/hono';
 import { track } from '../analytics';
-import { ProductFilters } from '../../utils/queries';
+import {
+	productFiltersToPrismaClause,
+	type ProductFilters
+} from '../../utils/queries';
 import { LogicError } from './errors';
 import { assertStoreScope, requireUser } from './permissions';
 
@@ -28,18 +32,20 @@ export const createProduct = async (
 	c: Context<AppEnv>,
 	input: CreateProductInput
 ) => {
-	const { storeId, ...productData } = input;
+	const { storeId, images, ...data } = input;
 
 	assertStoreScope(c, storeId);
 
-	const product = await ProductData.createProduct(
-		c.var.prisma,
-		{
-			...productData,
-			storeId
+	const product = await c.var.prisma.product.create({
+		data: {
+			...data,
+			storeId,
+			quantity: data.quantity ?? 0,
+			status: data.status ?? ProductStatus.Active,
+			...(images?.length && { images: { createMany: { data: images } } })
 		},
-		c.var.isAdmin
-	);
+		select: c.var.isAdmin ? Shapes.adminProduct : Shapes.product
+	});
 
 	track(c, 'product_created', storeId, {
 		productId: product.id,
@@ -67,7 +73,7 @@ export const updateProduct = async (
 	c: Context<AppEnv>,
 	input: UpdateProductInput
 ) => {
-	const { productId, ...updateData } = input;
+	const { productId, images, ...fields } = input;
 
 	const existingProduct = await ProductData.getProductById(
 		c.var.prisma,
@@ -85,17 +91,19 @@ export const updateProduct = async (
 
 	assertStoreScope(c, existingProduct.storeId);
 
-	const product = await ProductData.updateProduct(
-		c.var.prisma,
-		productId,
-		updateData as StripUndefined<typeof updateData>,
-		c.var.isAdmin
-	);
+	const product = await c.var.prisma.product.update({
+		where: { id: productId },
+		data: {
+			...(fields as StripUndefined<typeof fields>),
+			...(images?.length && { images: { createMany: { data: images } } })
+		},
+		select: c.var.isAdmin ? Shapes.adminProduct : Shapes.product
+	});
 
 	track(c, 'product_updated', product.storeId, {
 		productId: product.id,
 		productName: product.name,
-		updatedFields: Object.keys(updateData)
+		updatedFields: Object.keys(input).filter(key => key !== 'productId')
 	});
 
 	return product;
@@ -122,12 +130,13 @@ export const getProductById = async (c: Context<AppEnv>, productId: string) => {
 		throw new LogicError('ProductNotFound');
 	}
 
-	const productViewerContext = c.var.auth?.id
-		? await ProductData.getProductViewerContext(
-				c.var.prisma,
-				c.var.auth.id,
-				product.id
-			)
+	const viewerContext = c.var.auth
+		? {
+				cartProduct: await c.var.prisma.cartProduct.findFirst({
+					where: { cart: { userId: c.var.auth.id }, productId },
+					select: Shapes.cartProduct
+				})
+			}
 		: null;
 
 	track(c, 'product_viewed', product.storeId, {
@@ -136,7 +145,7 @@ export const getProductById = async (c: Context<AppEnv>, productId: string) => {
 		unitPrice: product.unitPrice
 	});
 
-	return { product, viewerContext: productViewerContext };
+	return { product, viewerContext };
 };
 
 export const getProductReviews = async (
@@ -153,7 +162,10 @@ export const getProductReviews = async (
 		throw new LogicError('ProductNotFound');
 	}
 
-	return ProductData.getProductReviews(c.var.prisma, productId);
+	return c.var.prisma.productReview.findMany({
+		where: { productId },
+		select: Shapes.review
+	});
 };
 
 export const getProductsByStoreId = async (
@@ -185,7 +197,14 @@ export const archiveProduct = async (
 
 	assertStoreScope(c, product.storeId);
 
-	await ProductData.archiveProduct(c.var.prisma, productId);
+	await c.var.prisma.$transaction([
+		c.var.prisma.product.update({
+			where: { id: productId },
+			data: { status: ProductStatus.Archived }
+		}),
+		c.var.prisma.cartProduct.deleteMany({ where: { productId } }),
+		c.var.prisma.watchlistProduct.deleteMany({ where: { productId } })
+	]);
 
 	track(c, 'product_archived', product.storeId, {
 		productId: product.id,
@@ -224,11 +243,9 @@ export const createProductReview = async (
 		throw new LogicError('ProductNotFound');
 	}
 
-	const review = await ProductData.createProductReview(c.var.prisma, {
-		productId,
-		userId: auth.id,
-		rating,
-		...(body && { body })
+	const review = await c.var.prisma.productReview.create({
+		data: { productId, userId: auth.id, rating, ...(body && { body }) },
+		select: Shapes.review
 	});
 
 	track(c, 'product_review_created', product.storeId, {
@@ -268,11 +285,9 @@ export const addToWatchlist = async (
 		throw new LogicError('ProductNotFound');
 	}
 
-	const watchlistItem = await ProductData.addToWatchlist(
-		c.var.prisma,
-		auth.id,
-		productId
-	);
+	const watchlistItem = await c.var.prisma.watchlistProduct.create({
+		data: { userId: auth.id, productId }
+	});
 
 	track(c, 'product_added_to_watchlist', product.storeId, {
 		productId,
@@ -317,17 +332,39 @@ export const getRelatedProducts = async (
 	c: Context<AppEnv>,
 	productId: string
 ) => {
-	const product = await ProductData.getProductById(
-		c.var.prisma,
-		productId,
-		c.var.isAdmin
-	);
+	const product = await c.var.prisma.product.findUnique({
+		where: { id: productId },
+		select: { storeId: true, categories: { select: { categoryId: true } } }
+	});
 
 	if (!product) {
 		throw new LogicError('ProductNotFound');
 	}
 
-	return ProductData.getRelatedProducts(c.var.prisma, productId);
+	const sameStore = {
+		id: { not: productId },
+		storeId: product.storeId,
+		status: ProductStatus.Active
+	};
+
+	const sameCategory = await c.var.prisma.product.findMany({
+		where: {
+			...sameStore,
+			categories: {
+				some: { categoryId: { in: product.categories.map(p => p.categoryId) } }
+			}
+		},
+		select: Shapes.product,
+		take: 5
+	});
+
+	if (sameCategory.length > 0) return sameCategory;
+
+	return c.var.prisma.product.findMany({
+		where: sameStore,
+		select: Shapes.product,
+		take: 5
+	});
 };
 
 interface CreateProductOptionInput {
@@ -411,15 +448,21 @@ export const updateProductCategories = async (
 
 	await assertStoreOwnsCategories(c, existingProduct.storeId, addCategoryIds);
 
-	const product = await ProductData.updateProductCategories(
-		c.var.prisma,
-		{
-			productId,
-			addCategoryIds,
-			removeCategoryIds
+	const product = await c.var.prisma.product.update({
+		where: { id: productId },
+		data: {
+			categories: {
+				deleteMany: { categoryId: { in: removeCategoryIds } },
+				createMany: {
+					data: addCategoryIds.map(categoryId => ({ categoryId }))
+				}
+			}
 		},
-		c.var.isAdmin
-	);
+		select: {
+			...(c.var.isAdmin ? Shapes.adminProduct : Shapes.product),
+			categories: { select: Shapes.productCategory }
+		}
+	});
 
 	track(c, 'product_categories_updated', existingProduct.storeId, {
 		productId,
@@ -441,10 +484,12 @@ export const createStoreProductCategory = async (
 ) => {
 	const { storeId } = assertStoreScope(c);
 
-	const category = await ProductData.createStoreProductCategory(c.var.prisma, {
-		storeId,
-		name: input.name,
-		description: input.description
+	const category = await c.var.prisma.storeProductCategory.create({
+		data: {
+			storeId,
+			name: input.name,
+			description: input.description ?? null
+		}
 	});
 
 	track(c, 'store_category_created', storeId, {
@@ -471,11 +516,10 @@ export const updateStoreProductCategory = async (
 
 	await assertStoreOwnsCategories(c, storeId, [categoryId]);
 
-	const category = await ProductData.updateStoreProductCategory(
-		c.var.prisma,
-		categoryId,
-		updateData
-	);
+	const category = await c.var.prisma.storeProductCategory.update({
+		where: { id: categoryId },
+		data: updateData
+	});
 
 	track(c, 'store_category_updated', storeId, {
 		categoryId: category.id,
@@ -499,10 +543,9 @@ export const deleteStoreProductCategory = async (
 
 	await assertStoreOwnsCategories(c, storeId, [categoryId]);
 
-	const category = await ProductData.deleteStoreProductCategory(
-		c.var.prisma,
-		categoryId
-	);
+	const category = await c.var.prisma.storeProductCategory.delete({
+		where: { id: categoryId }
+	});
 
 	track(c, 'store_category_deleted', storeId, {
 		categoryId: category.id,
@@ -516,12 +559,26 @@ export const getStoreProductCategories = async (
 	c: Context<AppEnv>,
 	storeId: string
 ) => {
-	return ProductData.getStoreProductCategories(c.var.prisma, storeId);
+	return c.var.prisma.storeProductCategory.findMany({
+		where: { storeId },
+		orderBy: { createdAt: 'desc' },
+		select: Shapes.category
+	});
 };
 
 export const getProducts = async (
 	c: Context<AppEnv>,
 	filters?: ProductFilters
 ) => {
-	return ProductData.getProducts(c.var.prisma, filters);
+	const { where, orderBy } = productFiltersToPrismaClause(filters);
+
+	return c.var.prisma.product.findMany({
+		where,
+		orderBy: orderBy ?? { createdAt: 'desc' },
+		select: {
+			...Shapes.adminProduct,
+			store: { select: Shapes.adminStore },
+			categories: { select: Shapes.productCategory }
+		}
+	});
 };

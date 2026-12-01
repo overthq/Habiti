@@ -24,7 +24,10 @@ import type { AppEnv } from '../../types/hono';
 import { track } from '../analytics';
 import { LogicError } from './errors';
 import { assertStoreScope, requireUser } from './permissions';
-import { OrderFilters } from '../../utils/queries';
+import {
+	orderFiltersToPrismaClause,
+	type OrderFilters
+} from '../../utils/queries';
 import { NotificationType } from '../notifications';
 import { runSerializable } from '../../utils/prisma';
 
@@ -87,7 +90,7 @@ export const createOrder = async (
 			select: Shapes.order
 		});
 
-		await CartData.deleteCartById(tx, cart.id);
+		await tx.cart.delete({ where: { id: cart.id } });
 
 		const stock = await OrderData.decrementProductQuantities(tx, { products });
 
@@ -317,7 +320,17 @@ export const confirmPickup = async (c: Context<AppEnv>, orderId: string) => {
 };
 
 export const getOrders = async (c: Context<AppEnv>, filters?: OrderFilters) => {
-	return OrderData.getOrders(c.var.prisma, filters);
+	const { where, orderBy } = orderFiltersToPrismaClause(filters);
+
+	return c.var.prisma.order.findMany({
+		where,
+		orderBy: orderBy ?? { createdAt: 'desc' },
+		select: {
+			...Shapes.order,
+			store: { select: Shapes.adminStore },
+			user: { select: Shapes.adminUser }
+		}
+	});
 };
 
 const NOTIFICATION_BY_STATUS: Partial<Record<OrderStatus, NotificationType>> = {

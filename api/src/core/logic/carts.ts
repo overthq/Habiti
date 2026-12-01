@@ -5,7 +5,7 @@ import * as ProductData from '../data/products';
 import * as Shapes from '../data/shapes';
 import type { AppEnv } from '../../types/hono';
 import { track } from '../analytics';
-import { ProductStatus } from '../../generated/prisma/client';
+import { ProductStatus, type Cart } from '../../generated/prisma/client';
 import { LogicError } from './errors';
 import { requireUser } from './permissions';
 
@@ -90,12 +90,32 @@ export const addProductToCart = async (
 		throw new LogicError('ProductStoreMismatch');
 	}
 
-	const cartProduct = await CartData.addProductToCart(c.var.prisma, {
-		storeId,
-		productId,
-		quantity,
-		...(c.var.auth?.id && { userId: c.var.auth.id }),
-		...(cartId && { cartId })
+	let cart: Cart | null = null;
+
+	if (c.var.auth) {
+		const userId = c.var.auth.id;
+
+		cart = await c.var.prisma.cart.upsert({
+			where: { userId_storeId: { userId, storeId } },
+			update: {},
+			create: { userId, storeId }
+		});
+	} else if (cartId) {
+		cart = await c.var.prisma.cart.findUnique({
+			where: { id: cartId, userId: null }
+		});
+	}
+
+	// FIXME: Return 404 when the cart does not exist.
+	if (!cart || cart.storeId !== storeId) {
+		cart = await c.var.prisma.cart.create({ data: { storeId } });
+	}
+
+	// TODO: Prevent case where identical products can exist in the same cart
+	const cartProduct = await c.var.prisma.cartProduct.upsert({
+		where: { cartId_productId: { cartId: cart.id, productId } },
+		update: { quantity },
+		create: { cartId: cart.id, productId, quantity }
 	});
 
 	track(c, 'product_added_to_cart', storeId, { productId, quantity });
@@ -125,15 +145,9 @@ export const removeProductFromCart = async (
 		throw new LogicError('Forbidden');
 	}
 
-	const cartProduct = await CartData.removeProductFromCart(c.var.prisma, {
-		userId: auth.id,
-		cartId,
-		productId
+	const cartProduct = await c.var.prisma.cartProduct.delete({
+		where: { cartId_productId: { cartId, productId } }
 	});
-
-	if (!cartProduct) {
-		throw new LogicError('NotFound');
-	}
 
 	track(c, 'product_removed_from_cart', cart.storeId, { productId, cartId });
 
@@ -167,11 +181,18 @@ export const updateCartProductQuantity = async (
 		throw new LogicError('Forbidden');
 	}
 
-	const cartProduct = await CartData.updateCartProductQuantity(c.var.prisma, {
-		cartId,
-		productId,
-		quantity
-	});
+	const where = { cartId_productId: { cartId, productId } };
+	const include = { cart: true, product: true };
+
+	const cartProduct =
+		quantity === 0
+			? await c.var.prisma.cartProduct.delete({ where, include })
+			: await c.var.prisma.cartProduct.upsert({
+					where,
+					update: { quantity },
+					create: { cartId, productId, quantity },
+					include
+				});
 
 	track(c, 'cart_quantity_updated', cart.storeId, {
 		productId,
@@ -203,7 +224,7 @@ export const deleteCart = async (
 		throw new LogicError('Forbidden');
 	}
 
-	await CartData.deleteCartById(c.var.prisma, cartId);
+	await c.var.prisma.cart.delete({ where: { id: cartId } });
 
 	track(c, 'cart_deleted', cart.storeId, {
 		cartId,

@@ -1,10 +1,8 @@
 import {
 	AccountKind,
 	LedgerReason,
-	Prisma,
 	OrderStatus
 } from '../../generated/prisma/client';
-import { OrderFilters, orderFiltersToPrismaClause } from '../../utils/queries';
 import { LogicError } from '../logic/errors';
 import { moveMoney } from './ledger';
 import type { PrismaClient, TransactionClient } from '../../config/prisma';
@@ -57,42 +55,6 @@ export const restoreProductQuantities = async (
 			data: { quantity: { increment: quantity } }
 		});
 	}
-};
-
-interface CreateOrderParams {
-	userId: string;
-	storeId: string;
-	total: number;
-	transactionFee?: number;
-	serviceFee?: number;
-	status?: OrderStatus;
-}
-
-export const createOrder = async (
-	prisma: PrismaClient,
-	params: CreateOrderParams
-) => {
-	const order = await prisma.$transaction(async p => {
-		const store = await p.store.update({
-			where: { id: params.storeId },
-			data: { orderCount: { increment: 1 } },
-			select: { orderCount: true }
-		});
-
-		return p.order.create({
-			data: {
-				userId: params.userId,
-				storeId: params.storeId,
-				serialNumber: store.orderCount,
-				total: params.total,
-				transactionFee: params.transactionFee ?? 0,
-				serviceFee: params.serviceFee ?? 0,
-				status: params.status ?? OrderStatus.Pending
-			}
-		});
-	});
-
-	return order;
 };
 
 interface OrderBeforeUpdate {
@@ -176,52 +138,4 @@ export const getOrderById = async (
 	});
 
 	return order;
-};
-
-export const getOrdersByUserId = async (
-	prisma: PrismaClient,
-	userId: string,
-	query: Prisma.OrderFindManyArgs
-) => {
-	const orders = await prisma.order.findMany({
-		orderBy: { createdAt: 'desc' },
-		...query,
-		where: { ...query.where, userId },
-		select: {
-			...Shapes.order,
-			store: {
-				select: {
-					...Shapes.store,
-					addresses: { select: Shapes.address, take: 1 }
-				}
-			},
-			products: {
-				select: {
-					...Shapes.orderProduct,
-					product: { select: Shapes.product }
-				}
-			}
-		}
-	});
-
-	return orders;
-};
-
-export const getOrders = async (
-	prisma: PrismaClient,
-	filters?: OrderFilters
-) => {
-	const { where, orderBy } = orderFiltersToPrismaClause(filters);
-
-	const orders = await prisma.order.findMany({
-		where,
-		orderBy: orderBy ?? { createdAt: 'desc' },
-		select: {
-			...Shapes.order,
-			store: { select: Shapes.adminStore },
-			user: { select: Shapes.adminUser }
-		}
-	});
-
-	return orders;
 };
