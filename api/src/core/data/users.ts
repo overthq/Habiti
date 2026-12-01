@@ -2,6 +2,7 @@ import { AccountKind, LedgerReason } from '../../generated/prisma/client';
 import { UserFilters, userFiltersToPrismaClause } from '../../utils/queries';
 import { runSerializable } from '../../utils/prisma';
 import { getCustomerCredit, moveMoney } from './ledger';
+import { LogicError } from '../logic/errors';
 import type { PrismaClient, TransactionClient } from '../../config/prisma';
 import type { Prisma } from '../../generated/prisma/client';
 import * as Shapes from './shapes';
@@ -209,15 +210,11 @@ export const mergeUsers = async (
 	return { sessionIds: sessions.map(({ id }) => id) };
 };
 
-export class OutstandingCreditError extends Error {}
-
 // A user row can only be deleted once its ledger accounts no longer point at
 // it. The accounts and their entries stay, and remember who they belonged to.
 const detachLedgerAccounts = async (tx: TransactionClient, userId: string) => {
 	if ((await getCustomerCredit(tx, userId)) !== 0n) {
-		throw new OutstandingCreditError(
-			`User ${userId} still has an outstanding credit balance`
-		);
+		throw new LogicError('OutstandingCredit');
 	}
 
 	await tx.ledgerAccount.updateMany({

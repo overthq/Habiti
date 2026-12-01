@@ -12,7 +12,7 @@ import { NotificationType } from '../notifications';
 import { OrderFilters, ProductFilters } from '../../utils/queries';
 import { assertStoreScope } from './permissions';
 
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 import { ProductStatus } from '../../generated/prisma/client';
 
 interface CreateStoreInput {
@@ -29,7 +29,7 @@ export const createStore = async (
 	input: CreateStoreInput
 ) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const store = await StoreData.createStore(
@@ -72,7 +72,7 @@ export const adminCreateStore = async (
 	input: AdminCreateStoreInput
 ) => {
 	if (!c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	return StoreData.createStore(
@@ -109,11 +109,11 @@ export const updateStore = async (
 	);
 
 	if (!existingStore) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
 	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const store = await StoreData.updateStore(
@@ -146,7 +146,7 @@ export const getStoreById = async (c: Context<AppEnv>, storeId: string) => {
 	);
 
 	if (!storeWithCount) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
 	const { _count, ...rest } = storeWithCount;
@@ -188,11 +188,11 @@ export const deleteStore = async (
 	const store = await StoreData.getStoreByIdWithManagers(c.var.prisma, storeId);
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
 	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const currentUserId = c.var.auth.id;
@@ -202,7 +202,7 @@ export const deleteStore = async (
 	);
 
 	if (!isCurrentUserManager) {
-		throw new LogicError(LogicErrorCode.CannotManageStore);
+		throw new LogicError('CannotManageStore');
 	}
 
 	// A store that has handled money keeps its ledger; `unlisted` is the way to
@@ -213,7 +213,7 @@ export const deleteStore = async (
 	});
 
 	if (ledgerAccounts > 0) {
-		throw new LogicError(LogicErrorCode.HasLedgerHistory);
+		throw new LogicError('HasLedgerHistory');
 	}
 
 	await StoreData.deleteStore(c.var.prisma, storeId);
@@ -233,13 +233,13 @@ export const deleteStore = async (
 
 export const adminDeleteStore = async (c: Context<AppEnv>, storeId: string) => {
 	if (!c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	const store = await StoreData.getStoreById(c.var.prisma, storeId);
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
 	// Same Restrict-linked ledger accounts as `deleteStore`: being an admin does
@@ -249,7 +249,7 @@ export const adminDeleteStore = async (c: Context<AppEnv>, storeId: string) => {
 	});
 
 	if (ledgerAccounts > 0) {
-		throw new LogicError(LogicErrorCode.HasLedgerHistory);
+		throw new LogicError('HasLedgerHistory');
 	}
 
 	await StoreData.deleteStore(c.var.prisma, storeId);
@@ -282,11 +282,11 @@ export const createStoreManager = async (
 	const store = await StoreData.getStoreByIdWithManagers(c.var.prisma, storeId);
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
 	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const currentUserId = c.var.auth.id;
@@ -296,7 +296,7 @@ export const createStoreManager = async (
 	);
 
 	if (!isCurrentUserManager) {
-		throw new LogicError(LogicErrorCode.CannotManageStore);
+		throw new LogicError('CannotManageStore');
 	}
 
 	const manager = await StoreData.createStoreManager(c.var.prisma, {
@@ -332,11 +332,11 @@ export const removeStoreManager = async (
 	const store = await StoreData.getStoreByIdWithManagers(c.var.prisma, storeId);
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
 	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const currentUserId = c.var.auth.id;
@@ -346,11 +346,11 @@ export const removeStoreManager = async (
 	);
 
 	if (!isCurrentUserManager) {
-		throw new LogicError(LogicErrorCode.CannotManageStore);
+		throw new LogicError('CannotManageStore');
 	}
 
 	if (store.managers.length <= 1) {
-		throw new LogicError(LogicErrorCode.CannotRemoveLastManager);
+		throw new LogicError('CannotRemoveLastManager');
 	}
 
 	await StoreData.removeStoreManager(c.var.prisma, storeId, userId);
@@ -391,11 +391,11 @@ export const followStore = async (
 	);
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
 	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const currentUserId = c.var.auth.id;
@@ -405,7 +405,7 @@ export const followStore = async (
 	);
 
 	if (isAlreadyFollowing) {
-		throw new LogicError(LogicErrorCode.AlreadyFollowing);
+		throw new LogicError('AlreadyFollowing');
 	}
 
 	const follower = await StoreData.followStore(c.var.prisma, {
@@ -459,11 +459,11 @@ export const unfollowStore = async (
 	);
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const currentUserId = c.var.auth.id;
@@ -471,7 +471,7 @@ export const unfollowStore = async (
 	const isFollowing = store.followers.some(f => f.followerId === currentUserId);
 
 	if (!isFollowing) {
-		throw new LogicError(LogicErrorCode.NotFollowing);
+		throw new LogicError('NotFollowing');
 	}
 
 	const follower = await StoreData.unfollowStore(c.var.prisma, {
@@ -496,7 +496,7 @@ export const unfollowStore = async (
 
 export const getStoresByUserId = async (c: Context<AppEnv>, userId: string) => {
 	if (!c.var.auth?.id || userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	return StoreData.getStoresByUserId(c.var.prisma, userId);
@@ -504,7 +504,7 @@ export const getStoresByUserId = async (c: Context<AppEnv>, userId: string) => {
 
 export const getFollowedStores = async (c: Context<AppEnv>, userId: string) => {
 	if (!c.var.auth?.id || userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	return StoreData.getFollowedStores(c.var.prisma, userId);
@@ -576,7 +576,7 @@ export const getStoreCustomer = async (
 	);
 
 	if (!customer) {
-		throw new LogicError(LogicErrorCode.UserNotFound, 'Customer not found');
+		throw new LogicError('UserNotFound');
 	}
 
 	return customer;

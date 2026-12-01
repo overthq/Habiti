@@ -2,7 +2,6 @@ import { describe, expect, test, mock } from 'bun:test';
 
 import { createPayoutTransaction, getStoreBalance } from './transactions';
 import { computeAvailableBalance } from '../data/transactions';
-import { LogicErrorCode } from './errors';
 import { createFakeLedgerDb } from '../../test/fakeLedger';
 
 /**
@@ -102,7 +101,7 @@ describe('createPayoutTransaction', () => {
 
 		await expectLogicError(
 			() => createPayoutTransaction(c, { amount: 100_000 }),
-			LogicErrorCode.InsufficientFunds
+			'InsufficientFunds'
 		);
 
 		expect(createPayout).not.toHaveBeenCalled();
@@ -117,7 +116,7 @@ describe('createPayoutTransaction', () => {
 
 		await expectLogicError(
 			() => createPayoutTransaction(c, { amount: 40_000 }),
-			LogicErrorCode.InsufficientFunds
+			'InsufficientFunds'
 		);
 
 		expect(createPayout).not.toHaveBeenCalled();
@@ -132,7 +131,7 @@ describe('createPayoutTransaction', () => {
 
 		await expectLogicError(
 			() => createPayoutTransaction(c, { amount: 100_000 }),
-			LogicErrorCode.InsufficientFunds
+			'InsufficientFunds'
 		);
 
 		// The lock is what makes concurrent requests queue rather than race:
@@ -151,7 +150,7 @@ describe('createPayoutTransaction', () => {
 
 		await expectLogicError(
 			() => createPayoutTransaction(c, { amount: 60_000 }),
-			LogicErrorCode.InsufficientFunds
+			'InsufficientFunds'
 		);
 
 		expect(createPayout).not.toHaveBeenCalled();

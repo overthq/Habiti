@@ -8,7 +8,7 @@ import * as PaymentLogic from './payments';
 
 import type { AppEnv } from '../../types/hono';
 import { OrderStatus } from '../../generated/prisma/client';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 
 interface AuthorizeCardInput {
 	orderId?: string | undefined;
@@ -19,7 +19,7 @@ export const authorizeCard = async (
 	input: AuthorizeCardInput
 ) => {
 	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const user = await UserData.getUserById(
@@ -29,10 +29,7 @@ export const authorizeCard = async (
 	);
 
 	if (!user?.email) {
-		throw new LogicError(
-			LogicErrorCode.Forbidden,
-			'A full account is required to make payments'
-		);
+		throw new LogicError('Forbidden');
 	}
 
 	let amount = 5000;
@@ -45,11 +42,11 @@ export const authorizeCard = async (
 		);
 
 		if (!order) {
-			throw new LogicError(LogicErrorCode.OrderNotFound);
+			throw new LogicError('OrderNotFound');
 		} else if (order.userId !== c.var.auth.id) {
-			throw new LogicError(LogicErrorCode.Forbidden);
+			throw new LogicError('Forbidden');
 		} else if (order.status !== OrderStatus.PaymentPending) {
-			throw new LogicError(LogicErrorCode.OrderNotPayable);
+			throw new LogicError('OrderNotPayable');
 		}
 
 		amount = order.total + order.transactionFee + order.serviceFee;
@@ -66,11 +63,11 @@ export const authorizeCard = async (
 
 export const getCardsByUserId = async (c: Context<AppEnv>, userId: string) => {
 	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	if (userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	return CardData.getCardsByUserId(c.var.prisma, userId);
@@ -82,15 +79,15 @@ export const getCardById = async (c: Context<AppEnv>, cardId: string) => {
 	});
 
 	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	if (!card) {
-		throw new LogicError(LogicErrorCode.CardNotFound);
+		throw new LogicError('CardNotFound');
 	}
 
 	if (card.userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	return card;
@@ -107,7 +104,7 @@ export const deleteCard = async (
 	const { cardId } = input;
 
 	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const card = await c.var.prisma.card.findUnique({
@@ -115,11 +112,11 @@ export const deleteCard = async (
 	});
 
 	if (!card) {
-		throw new LogicError(LogicErrorCode.CardNotFound);
+		throw new LogicError('CardNotFound');
 	}
 
 	if (card.userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	await c.var.prisma.card.delete({ where: { id: cardId } });

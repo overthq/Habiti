@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 
 import { env } from '../../config/env';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 
 const APPLE_ISSUER = 'https://appleid.apple.com';
 
@@ -43,11 +43,11 @@ export const verifyAppleIdentityToken = async (
 			audience: expectedAudiences()
 		}));
 	} catch {
-		throw new LogicError(LogicErrorCode.InvalidToken, 'Invalid Apple token');
+		throw new LogicError('InvalidToken');
 	}
 
 	if (typeof payload.sub !== 'string' || payload.sub.length === 0) {
-		throw new LogicError(LogicErrorCode.InvalidToken, 'Invalid Apple token');
+		throw new LogicError('InvalidToken');
 	}
 
 	const isWebToken =
@@ -62,7 +62,7 @@ export const verifyAppleIdentityToken = async (
 			: null;
 
 		if (!expected || payload.nonce !== expected) {
-			throw new LogicError(LogicErrorCode.InvalidToken, 'Invalid Apple token');
+			throw new LogicError('InvalidToken');
 		}
 	}
 

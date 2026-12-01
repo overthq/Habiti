@@ -60,6 +60,21 @@ suite('ordering guards', () => {
 		expect(await prisma.order.count({ where: { userId: shopper.id } })).toBe(0);
 	});
 
+	test('a missing or empty cart is reported as such', async () => {
+		const { shopper, cart } = await scenarios.shopperWithCart(prisma);
+		await prisma.cartProduct.deleteMany({ where: { cartId: cart.id } });
+
+		const order = (cartId: string) =>
+			as(shopper, '/users/current/orders', { cartId });
+		const empty = await order(cart.id);
+		const missing = await order('no-such-cart');
+
+		expect(empty.status).toBe(400);
+		expect(await empty.json()).toEqual({ message: 'Cart is empty' });
+		expect(missing.status).toBe(404);
+		expect(await missing.json()).toEqual({ message: 'Cart not found' });
+	});
+
 	test('a product that stopped being active cannot be ordered', async () => {
 		const { shopper, cart, products } = await scenarios.shopperWithCart(prisma);
 		await prisma.product.update({

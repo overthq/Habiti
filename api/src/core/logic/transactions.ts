@@ -9,7 +9,7 @@ import * as StoreData from '../data/stores';
 import { TransactionFilters } from '../data/transactions';
 import type { AppEnv } from '../../types/hono';
 import { TransactionStatus } from '../../generated/prisma/client';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 import { assertStoreScope } from './permissions';
 import { runSerializable } from '../../utils/prisma';
 
@@ -32,7 +32,7 @@ export const getTransactionById = async (
 	transactionId: string
 ) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const transaction = await TransactionData.getTransactionById(
@@ -41,7 +41,7 @@ export const getTransactionById = async (
 	);
 
 	if (!transaction) {
-		throw new LogicError(LogicErrorCode.NotFound);
+		throw new LogicError('NotFound');
 	}
 
 	assertStoreScope(c, transaction.storeId);
@@ -63,7 +63,7 @@ export const getStoreBalance = async (c: Context<AppEnv>, storeId: string) => {
 	});
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
 	const realizedRevenue = Number(store.realizedRevenue);
@@ -97,13 +97,13 @@ export const createPayoutTransaction = async (
 	const { storeId, userId } = assertStoreScope(c);
 
 	if (amount <= 0) {
-		throw new LogicError(LogicErrorCode.InvalidInput);
+		throw new LogicError('InvalidInput');
 	}
 
 	const store = await StoreData.getStoreByIdWithManagers(c.var.prisma, storeId);
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
 	const payoutAccount = await PayoutAccountLogic.resolvePayoutAccount(
@@ -120,7 +120,7 @@ export const createPayoutTransaction = async (
 			const lockedStore = await StoreData.lockStoreBalance(tx, storeId);
 
 			if (!lockedStore) {
-				throw new LogicError(LogicErrorCode.StoreNotFound);
+				throw new LogicError('StoreNotFound');
 			}
 
 			const available = TransactionData.computeAvailableBalance({
@@ -130,7 +130,7 @@ export const createPayoutTransaction = async (
 			});
 
 			if (amount > available) {
-				throw new LogicError(LogicErrorCode.InsufficientFunds);
+				throw new LogicError('InsufficientFunds');
 			}
 
 			const created = await TransactionData.createPayout(tx, {
@@ -190,7 +190,7 @@ export const createPayoutTransaction = async (
 			});
 		}
 
-		throw new LogicError(LogicErrorCode.PayoutFailed);
+		throw new LogicError('PayoutFailed');
 	}
 
 	c.var.services.analytics.track({
@@ -223,7 +223,7 @@ export const updatePayoutTransactionStatus = async (
 	input: UpdatePayoutTransactionStatusInput
 ) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const updated = await TransactionData.adminUpdatePayoutTransaction(

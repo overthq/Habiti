@@ -20,7 +20,7 @@ import { calculatePaystackFee, calculateHabitiFee } from './carts';
 import { createOrderSchema, updateOrderSchema } from '../validations/rest';
 import type { AppEnv } from '../../types/hono';
 import { InitializeTransactionResponse } from '../../lib/paystack';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 import { assertStoreScope } from './permissions';
 import { OrderFilters } from '../../utils/queries';
 import { NotificationType } from '../notifications';
@@ -41,11 +41,11 @@ const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
 	const { data: validatedInput, success } = createOrderSchema.safeParse(input);
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	if (!success) {
-		throw new LogicError(LogicErrorCode.ValidationFailed);
+		throw new LogicError('ValidationFailed');
 	}
 
 	const { cartId, cardId } = validatedInput;
@@ -53,7 +53,7 @@ const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
 	const cart = await CartData.getCartById(c.var.prisma, cartId);
 
 	if (!cart) {
-		throw new LogicError(LogicErrorCode.CartNotFound);
+		throw new LogicError('CartNotFound');
 	}
 
 	validateCart(cart, c.var.auth.id);
@@ -66,7 +66,7 @@ const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
 		: null;
 
 	if (cardId && !card) {
-		throw new LogicError(LogicErrorCode.CardNotFound);
+		throw new LogicError('CardNotFound');
 	}
 
 	const { orderData, total } = OrderData.getOrderData(cart.products);
@@ -160,7 +160,7 @@ const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
 				'order.charge_authorization_failed'
 			);
 
-			throw new LogicError(LogicErrorCode.PaymentFailed);
+			throw new LogicError('PaymentFailed');
 		}
 	} else {
 		cardAuthorizationData = await CardLogic.authorizeCard(c, {
@@ -191,28 +191,28 @@ const validateCart = (
 	userId: string
 ) => {
 	if (!cart) {
-		throw new LogicError(LogicErrorCode.CartNotFound);
+		throw new LogicError('CartNotFound');
 	}
 
 	if (cart.products.length === 0) {
-		throw new Error(LogicErrorCode.CartEmpty);
+		throw new LogicError('CartEmpty');
 	}
 
 	if (cart.userId !== null && cart.userId !== userId) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	for (const { product, quantity } of cart.products) {
 		if (product.status !== ProductStatus.Active) {
-			throw new LogicError(LogicErrorCode.ProductNotFound);
+			throw new LogicError('ProductNotFound');
 		}
 
 		if (product.storeId !== cart.storeId) {
-			throw new LogicError(LogicErrorCode.ProductStoreMismatch);
+			throw new LogicError('ProductStoreMismatch');
 		}
 
 		if (product.quantity < quantity) {
-			throw new LogicError(LogicErrorCode.InsufficientStock);
+			throw new LogicError('InsufficientStock');
 		}
 	}
 };
@@ -239,11 +239,11 @@ const updateOrderStatusImpl = async (
 	const { data: validatedInput, success } = updateOrderSchema.safeParse(input);
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	if (!success) {
-		throw new LogicError(LogicErrorCode.ValidationFailed);
+		throw new LogicError('ValidationFailed');
 	}
 
 	const { orderId, status } = validatedInput;
@@ -252,7 +252,7 @@ const updateOrderStatusImpl = async (
 		const currentOrder = await OrderData.getOrderByIdWithProducts(tx, orderId);
 
 		if (!currentOrder) {
-			throw new LogicError(LogicErrorCode.OrderNotFound);
+			throw new LogicError('OrderNotFound');
 		}
 
 		assertStoreScope(c, currentOrder.storeId);
@@ -264,7 +264,7 @@ const updateOrderStatusImpl = async (
 			status === OrderStatus.Pending &&
 			!c.var.isAdmin
 		) {
-			throw new LogicError(LogicErrorCode.OrderInvalidStatusTransition);
+			throw new LogicError('OrderInvalidStatusTransition');
 		}
 
 		validateStatusTransition(currentOrder.status, status);
@@ -310,13 +310,13 @@ const validateStatusTransition = (
 		VALID_ORDER_STATUS_TRANSITIONS_MAP[currentStatus] || [];
 
 	if (!allowedTransitions.includes(newStatus)) {
-		throw new LogicError(LogicErrorCode.OrderInvalidStatusTransition);
+		throw new LogicError('OrderInvalidStatusTransition');
 	}
 };
 
 export const getOrderById = async (c: Context<AppEnv>, orderId: string) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const order = await OrderData.getOrderById(
@@ -326,14 +326,14 @@ export const getOrderById = async (c: Context<AppEnv>, orderId: string) => {
 	);
 
 	if (!order) {
-		throw new LogicError(LogicErrorCode.OrderNotFound);
+		throw new LogicError('OrderNotFound');
 	}
 
 	const userOwnsOrder = order.userId === c.var.auth.id;
 	const storeOwnsOrder = order.storeId === c.var.storeId;
 
 	if (!c.var.isAdmin && !userOwnsOrder && !storeOwnsOrder) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	c.var.services.analytics.track({
@@ -350,7 +350,7 @@ export const getOrderById = async (c: Context<AppEnv>, orderId: string) => {
 
 export const confirmPickup = async (c: Context<AppEnv>, orderId: string) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const currentOrder = await OrderData.getOrderByIdWithStore(
@@ -359,11 +359,11 @@ export const confirmPickup = async (c: Context<AppEnv>, orderId: string) => {
 	);
 
 	if (!currentOrder) {
-		throw new LogicError(LogicErrorCode.OrderNotFound);
+		throw new LogicError('OrderNotFound');
 	}
 
 	if (currentOrder.userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	validateStatusTransition(currentOrder.status, OrderStatus.Completed);

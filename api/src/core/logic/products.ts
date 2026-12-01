@@ -6,7 +6,7 @@ import * as ProductData from '../data/products';
 
 import type { AppEnv } from '../../types/hono';
 import { ProductFilters } from '../../utils/queries';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 
 export interface CreateProductInput {
 	name: string;
@@ -29,11 +29,11 @@ export const createProduct = async (
 	const { storeId, ...productData } = input;
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	if (c.var.storeId && c.var.storeId !== storeId && !c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.ProductStoreMismatch);
+		throw new LogicError('ProductStoreMismatch');
 	}
 
 	const product = await ProductData.createProduct(
@@ -79,7 +79,7 @@ export const updateProduct = async (
 	const { productId, ...updateData } = input;
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const existingProduct = await ProductData.getProductById(
@@ -89,7 +89,7 @@ export const updateProduct = async (
 	);
 
 	if (!existingProduct) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	// TODO: To simplify store manager actions, it might make sense
@@ -101,7 +101,7 @@ export const updateProduct = async (
 		c.var.storeId &&
 		c.var.storeId !== existingProduct.storeId
 	) {
-		throw new LogicError(LogicErrorCode.ProductStoreMismatch);
+		throw new LogicError('ProductStoreMismatch');
 	}
 
 	const product = await ProductData.updateProduct(
@@ -133,7 +133,7 @@ export const getProductById = async (c: Context<AppEnv>, productId: string) => {
 	);
 
 	if (!product) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	const isVisible =
@@ -143,7 +143,7 @@ export const getProductById = async (c: Context<AppEnv>, productId: string) => {
 			product.storeId === c.var.auth?.storeId);
 
 	if (!isVisible) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	const productViewerContext = c.var.auth?.id
@@ -181,7 +181,7 @@ export const getProductReviews = async (
 	);
 
 	if (!product) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	return ProductData.getProductReviews(c.var.prisma, productId);
@@ -205,7 +205,7 @@ export const archiveProduct = async (
 	const { productId } = input;
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const product = await ProductData.getProductById(
@@ -215,11 +215,11 @@ export const archiveProduct = async (
 	);
 
 	if (!product) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	if (c.var.storeId && c.var.storeId !== product.storeId && !c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.ProductStoreMismatch);
+		throw new LogicError('ProductStoreMismatch');
 	}
 
 	await ProductData.archiveProduct(c.var.prisma, productId);
@@ -252,7 +252,7 @@ export const createProductReview = async (
 	const { productId, rating, body } = input;
 
 	if (rating < 1 || rating > 5) {
-		throw new LogicError(LogicErrorCode.ProductInvalidRating);
+		throw new LogicError('ProductInvalidRating');
 	}
 
 	const product = await ProductData.getProductById(
@@ -262,11 +262,11 @@ export const createProductReview = async (
 	);
 
 	if (!product) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const review = await ProductData.createProductReview(c.var.prisma, {
@@ -314,11 +314,11 @@ export const addToWatchlist = async (
 	);
 
 	if (!product) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const watchlistItem = await ProductData.addToWatchlist(
@@ -357,11 +357,11 @@ export const removeFromWatchlist = async (
 	);
 
 	if (!product) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	await ProductData.removeFromWatchlist(c.var.prisma, c.var.auth.id, productId);
@@ -390,7 +390,7 @@ export const getRelatedProducts = async (
 	);
 
 	if (!product) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	return ProductData.getRelatedProducts(c.var.prisma, productId);
@@ -415,15 +415,15 @@ export const createProductOption = async (
 	);
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	if (!product) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	if (c.var.storeId && c.var.storeId !== product.storeId) {
-		throw new LogicError(LogicErrorCode.ProductStoreMismatch);
+		throw new LogicError('ProductStoreMismatch');
 	}
 
 	const productOption = await ProductData.createProductOption(c.var.prisma, {
@@ -458,7 +458,7 @@ const assertStoreOwnsCategories = async (
 	});
 
 	if (owned !== ids.length) {
-		throw new LogicError(LogicErrorCode.NotFound);
+		throw new LogicError('NotFound');
 	}
 };
 
@@ -475,7 +475,7 @@ export const updateProductCategories = async (
 	const { productId, addCategoryIds, removeCategoryIds } = input;
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	const existingProduct = await ProductData.getProductById(
@@ -485,11 +485,11 @@ export const updateProductCategories = async (
 	);
 
 	if (!existingProduct) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	if (c.var.storeId && c.var.storeId !== existingProduct.storeId) {
-		throw new LogicError(LogicErrorCode.ProductStoreMismatch);
+		throw new LogicError('ProductStoreMismatch');
 	}
 
 	await assertStoreOwnsCategories(c, existingProduct.storeId, addCategoryIds);
@@ -528,11 +528,11 @@ export const createStoreProductCategory = async (
 	input: CreateStoreProductCategoryInput
 ) => {
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	if (!c.var.storeId) {
-		throw new LogicError(LogicErrorCode.ProductStoreNotFound);
+		throw new LogicError('ProductStoreNotFound');
 	}
 
 	const category = await ProductData.createStoreProductCategory(c.var.prisma, {
@@ -568,11 +568,11 @@ export const updateStoreProductCategory = async (
 	const { categoryId, ...updateData } = input;
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	if (!c.var.storeId) {
-		throw new LogicError(LogicErrorCode.ProductStoreNotFound);
+		throw new LogicError('ProductStoreNotFound');
 	}
 
 	await assertStoreOwnsCategories(c, c.var.storeId, [categoryId]);
@@ -608,11 +608,11 @@ export const deleteStoreProductCategory = async (
 	const { categoryId } = input;
 
 	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+		throw new LogicError('NotAuthenticated');
 	}
 
 	if (!c.var.storeId) {
-		throw new LogicError(LogicErrorCode.ProductStoreNotFound);
+		throw new LogicError('ProductStoreNotFound');
 	}
 
 	await assertStoreOwnsCategories(c, c.var.storeId, [categoryId]);
