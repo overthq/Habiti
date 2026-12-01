@@ -43,7 +43,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 		fallbackToCacheTimeout: 0
 	},
 	runtimeVersion: {
-		policy: 'appVersion'
+		policy: 'fingerprint'
 	},
 	assetBundlePatterns: ['**/*'],
 	ios: {

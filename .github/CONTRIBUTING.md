@@ -14,7 +14,7 @@ Open a PR from `develop` into `main` and merge it with a merge commit:
 gh pr create --base main --head develop
 ```
 
-Mobile apps ship over the air unless native code or the app version changed. To force a new native build, bump `version` in that app's `package.json`.
+Mobile apps ship over the air unless native code or the app version changed. To force a new native build, bump `version` in that app's `package.json`. Updates only reach installs whose native fingerprint matches.
 
 ## Hotfixes
 
