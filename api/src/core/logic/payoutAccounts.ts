@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 
 import type { AppEnv } from '../../types/hono';
+import { track } from '../analytics';
 import { PayoutAccountStatus } from '../../generated/prisma/client';
 import * as PayoutAccountData from '../data/payoutAccounts';
 import { PAYSTACK_PROVIDER } from '../data/payoutAccounts';
@@ -166,18 +167,13 @@ export const addPayoutAccount = async (
 		});
 	});
 
-	c.var.services.analytics.track({
-		event: 'payout_account_added',
-		distinctId: c.var.auth!.id,
-		properties: {
-			storeId: scope.storeId,
-			payoutAccountId: account.id,
-			bankCode: account.bankCode,
-			reactivated: !!existing,
-			replacedExisting: replacing,
-			actor: c.var.isAdmin ? 'admin' : 'manager'
-		},
-		groups: { store: scope.storeId }
+	track(c, 'payout_account_added', scope.storeId, {
+		storeId: scope.storeId,
+		payoutAccountId: account.id,
+		bankCode: account.bankCode,
+		reactivated: !!existing,
+		replacedExisting: replacing,
+		actor: c.var.isAdmin ? 'admin' : 'manager'
 	});
 
 	return toPayoutAccountView(account);
@@ -255,15 +251,10 @@ export const removePayoutAccount = async (
 		}
 	});
 
-	c.var.services.analytics.track({
-		event: 'payout_account_removed',
-		distinctId: c.var.auth!.id,
-		properties: {
-			storeId: scope.storeId,
-			payoutAccountId: account.id,
-			actor: c.var.isAdmin ? 'admin' : 'manager'
-		},
-		groups: { store: scope.storeId }
+	track(c, 'payout_account_removed', scope.storeId, {
+		storeId: scope.storeId,
+		payoutAccountId: account.id,
+		actor: c.var.isAdmin ? 'admin' : 'manager'
 	});
 
 	return { id: account.id };

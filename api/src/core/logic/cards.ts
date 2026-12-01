@@ -7,8 +7,10 @@ import * as UserData from '../data/users';
 import * as PaymentLogic from './payments';
 
 import type { AppEnv } from '../../types/hono';
+import { track } from '../analytics';
 import { OrderStatus } from '../../generated/prisma/client';
 import { LogicError } from './errors';
+import { requireUser } from './permissions';
 
 interface AuthorizeCardInput {
 	orderId?: string | undefined;
@@ -18,13 +20,11 @@ export const authorizeCard = async (
 	c: Context<AppEnv>,
 	input: AuthorizeCardInput
 ) => {
-	if (!c.var.auth) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
 	const user = await UserData.getUserById(
 		c.var.prisma,
-		c.var.auth.id,
+		auth.id,
 		Shapes.currentUser
 	);
 
@@ -43,7 +43,7 @@ export const authorizeCard = async (
 
 		if (!order) {
 			throw new LogicError('OrderNotFound');
-		} else if (order.userId !== c.var.auth.id) {
+		} else if (order.userId !== auth.id) {
 			throw new LogicError('Forbidden');
 		} else if (order.status !== OrderStatus.PaymentPending) {
 			throw new LogicError('OrderNotPayable');
@@ -62,11 +62,9 @@ export const authorizeCard = async (
 };
 
 export const getCardsByUserId = async (c: Context<AppEnv>, userId: string) => {
-	if (!c.var.auth) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
-	if (userId !== c.var.auth.id) {
+	if (userId !== auth.id) {
 		throw new LogicError('Forbidden');
 	}
 
@@ -74,19 +72,16 @@ export const getCardsByUserId = async (c: Context<AppEnv>, userId: string) => {
 };
 
 export const getCardById = async (c: Context<AppEnv>, cardId: string) => {
+	const auth = requireUser(c);
 	const card = await c.var.prisma.card.findUnique({
 		where: { id: cardId }
 	});
-
-	if (!c.var.auth) {
-		throw new LogicError('NotAuthenticated');
-	}
 
 	if (!card) {
 		throw new LogicError('CardNotFound');
 	}
 
-	if (card.userId !== c.var.auth.id) {
+	if (card.userId !== auth.id) {
 		throw new LogicError('Forbidden');
 	}
 
@@ -101,11 +96,8 @@ export const deleteCard = async (
 	c: Context<AppEnv>,
 	input: DeleteCardInput
 ) => {
+	const auth = requireUser(c);
 	const { cardId } = input;
-
-	if (!c.var.auth) {
-		throw new LogicError('NotAuthenticated');
-	}
 
 	const card = await c.var.prisma.card.findUnique({
 		where: { id: cardId }
@@ -115,21 +107,17 @@ export const deleteCard = async (
 		throw new LogicError('CardNotFound');
 	}
 
-	if (card.userId !== c.var.auth.id) {
+	if (card.userId !== auth.id) {
 		throw new LogicError('Forbidden');
 	}
 
 	await c.var.prisma.card.delete({ where: { id: cardId } });
 
-	c.var.services.analytics.track({
-		event: 'card_deleted',
-		distinctId: c.var.auth.id,
-		properties: {
-			cardId: card.id,
-			bank: card.bank,
-			cardType: card.cardType,
-			last4: card.last4
-		}
+	track(c, 'card_deleted', null, {
+		cardId: card.id,
+		bank: card.bank,
+		cardType: card.cardType,
+		last4: card.last4
 	});
 
 	return card;

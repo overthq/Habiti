@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 
 import type { AppEnv } from '../../types/hono';
+import { track } from '../analytics';
 import type { StripUndefined } from '../../utils/objects';
 
 import * as PushTokenData from '../data/pushTokens';
@@ -10,7 +11,7 @@ import * as StoreData from '../data/stores';
 import { NotificationType } from '../notifications';
 
 import { OrderFilters, ProductFilters } from '../../utils/queries';
-import { assertStoreScope } from './permissions';
+import { assertStoreScope, requireUser } from './permissions';
 
 import { LogicError } from './errors';
 import { ProductStatus } from '../../generated/prisma/client';
@@ -28,31 +29,24 @@ export const createStore = async (
 	c: Context<AppEnv>,
 	input: CreateStoreInput
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
 	const store = await StoreData.createStore(
 		c.var.prisma,
 		{
 			...(input as StripUndefined<CreateStoreInput>),
-			userId: c.var.auth.id
+			userId: auth.id
 		},
 		c.var.isAdmin
 	);
 
-	c.var.services.analytics.track({
-		event: 'store_created',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId: store.id,
-			storeName: store.name,
-			hasDescription: !!store.description,
-			hasWebsite: !!store.website,
-			hasSocialMedia: !!(store.twitter || store.instagram),
-			hasWhatsapp: !!store.whatsapp
-		},
-		groups: { store: store.id }
+	track(c, 'store_created', store.id, {
+		storeId: store.id,
+		storeName: store.name,
+		hasDescription: !!store.description,
+		hasWebsite: !!store.website,
+		hasSocialMedia: !!(store.twitter || store.instagram),
+		hasWhatsapp: !!store.whatsapp
 	});
 
 	return store;
@@ -112,10 +106,6 @@ export const updateStore = async (
 		throw new LogicError('StoreNotFound');
 	}
 
-	if (!c.var.auth) {
-		throw new LogicError('NotAuthenticated');
-	}
-
 	const store = await StoreData.updateStore(
 		c.var.prisma,
 		storeId,
@@ -123,15 +113,10 @@ export const updateStore = async (
 		c.var.isAdmin
 	);
 
-	c.var.services.analytics.track({
-		event: 'store_updated',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId: store.id,
-			storeName: store.name,
-			updatedFields: Object.keys(updateData)
-		},
-		groups: { store: storeId }
+	track(c, 'store_updated', storeId, {
+		storeId: store.id,
+		storeName: store.name,
+		updatedFields: Object.keys(updateData)
 	});
 
 	return store;
@@ -160,17 +145,10 @@ export const getStoreById = async (c: Context<AppEnv>, storeId: string) => {
 			)
 		: null;
 
-	if (c.var.auth?.id) {
-		c.var.services.analytics.track({
-			event: 'store_viewed',
-			distinctId: c.var.auth.id,
-			properties: {
-				storeId: store.id,
-				storeName: store.name
-			},
-			groups: { store: storeId }
-		});
-	}
+	track(c, 'store_viewed', storeId, {
+		storeId: store.id,
+		storeName: store.name
+	});
 
 	return { store, viewerContext: storeViewerContext };
 };
@@ -183,6 +161,7 @@ export const deleteStore = async (
 	c: Context<AppEnv>,
 	input: DeleteStoreInput
 ) => {
+	const auth = requireUser(c);
 	const { storeId } = input;
 
 	const store = await StoreData.getStoreByIdWithManagers(c.var.prisma, storeId);
@@ -191,14 +170,8 @@ export const deleteStore = async (
 		throw new LogicError('StoreNotFound');
 	}
 
-	if (!c.var.auth) {
-		throw new LogicError('NotAuthenticated');
-	}
-
-	const currentUserId = c.var.auth.id;
-
 	const isCurrentUserManager = store.managers.some(
-		m => m.managerId === currentUserId
+		m => m.managerId === auth.id
 	);
 
 	if (!isCurrentUserManager) {
@@ -218,14 +191,9 @@ export const deleteStore = async (
 
 	await StoreData.deleteStore(c.var.prisma, storeId);
 
-	c.var.services.analytics.track({
-		event: 'store_deleted',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId: store.id,
-			storeName: store.name
-		},
-		groups: { store: storeId }
+	track(c, 'store_deleted', storeId, {
+		storeId: store.id,
+		storeName: store.name
 	});
 
 	return store;
@@ -254,15 +222,10 @@ export const adminDeleteStore = async (c: Context<AppEnv>, storeId: string) => {
 
 	await StoreData.deleteStore(c.var.prisma, storeId);
 
-	c.var.services.analytics.track({
-		event: 'store_deleted',
-		distinctId: c.var.auth?.id ?? 'admin',
-		properties: {
-			storeId: store.id,
-			storeName: store.name,
-			adminInitiated: true
-		},
-		groups: { store: storeId }
+	track(c, 'store_deleted', storeId, {
+		storeId: store.id,
+		storeName: store.name,
+		adminInitiated: true
 	});
 
 	return store;
@@ -277,6 +240,7 @@ export const createStoreManager = async (
 	c: Context<AppEnv>,
 	input: CreateStoreManagerInput
 ) => {
+	const auth = requireUser(c);
 	const { storeId, userId } = input;
 
 	const store = await StoreData.getStoreByIdWithManagers(c.var.prisma, storeId);
@@ -285,14 +249,8 @@ export const createStoreManager = async (
 		throw new LogicError('StoreNotFound');
 	}
 
-	if (!c.var.auth) {
-		throw new LogicError('NotAuthenticated');
-	}
-
-	const currentUserId = c.var.auth.id;
-
 	const isCurrentUserManager = store.managers.some(
-		m => m.managerId === currentUserId
+		m => m.managerId === auth.id
 	);
 
 	if (!isCurrentUserManager) {
@@ -304,15 +262,10 @@ export const createStoreManager = async (
 		userId
 	});
 
-	c.var.services.analytics.track({
-		event: 'store_manager_added',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId,
-			managerId: userId,
-			storeName: store.name
-		},
-		groups: { store: storeId }
+	track(c, 'store_manager_added', storeId, {
+		storeId,
+		managerId: userId,
+		storeName: store.name
 	});
 
 	return manager;
@@ -327,6 +280,7 @@ export const removeStoreManager = async (
 	c: Context<AppEnv>,
 	input: RemoveStoreManagerInput
 ) => {
+	const auth = requireUser(c);
 	const { storeId, userId } = input;
 
 	const store = await StoreData.getStoreByIdWithManagers(c.var.prisma, storeId);
@@ -335,14 +289,8 @@ export const removeStoreManager = async (
 		throw new LogicError('StoreNotFound');
 	}
 
-	if (!c.var.auth) {
-		throw new LogicError('NotAuthenticated');
-	}
-
-	const currentUserId = c.var.auth.id;
-
 	const isCurrentUserManager = store.managers.some(
-		m => m.managerId === currentUserId
+		m => m.managerId === auth.id
 	);
 
 	if (!isCurrentUserManager) {
@@ -361,15 +309,10 @@ export const removeStoreManager = async (
 		sessions.map(session => SessionData.denySession(c.var.redis, session.id))
 	);
 
-	c.var.services.analytics.track({
-		event: 'store_manager_removed',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId,
-			removedManagerId: userId,
-			storeName: store.name
-		},
-		groups: { store: storeId }
+	track(c, 'store_manager_removed', storeId, {
+		storeId,
+		removedManagerId: userId,
+		storeName: store.name
 	});
 
 	return { success: true };
@@ -383,6 +326,7 @@ export const followStore = async (
 	c: Context<AppEnv>,
 	input: FollowStoreInput
 ) => {
+	const auth = requireUser(c);
 	const { storeId } = input;
 
 	const store = await StoreData.getStoreByIdWithFollowers(
@@ -394,14 +338,8 @@ export const followStore = async (
 		throw new LogicError('StoreNotFound');
 	}
 
-	if (!c.var.auth) {
-		throw new LogicError('NotAuthenticated');
-	}
-
-	const currentUserId = c.var.auth.id;
-
 	const isAlreadyFollowing = store.followers.some(
-		f => f.followerId === currentUserId
+		f => f.followerId === auth.id
 	);
 
 	if (isAlreadyFollowing) {
@@ -410,10 +348,10 @@ export const followStore = async (
 
 	const follower = await StoreData.followStore(c.var.prisma, {
 		storeId,
-		userId: c.var.auth.id
+		userId: auth.id
 	});
 
-	if (c.var.auth.anonymous) return follower;
+	if (auth.anonymous) return follower;
 
 	const pushTokens = await PushTokenData.getStorePushTokens(
 		c.var.prisma,
@@ -424,21 +362,13 @@ export const followStore = async (
 		if (pushToken) {
 			c.var.services.notifications.queueNotification({
 				type: NotificationType.NewFollower,
-				data: { followerName: c.var.auth.name },
+				data: { followerName: auth.name },
 				recipientTokens: [pushToken]
 			});
 		}
 	}
 
-	c.var.services.analytics.track({
-		event: 'store_followed',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId,
-			storeName: store.name
-		},
-		groups: { store: storeId }
-	});
+	track(c, 'store_followed', storeId, { storeId, storeName: store.name });
 
 	return follower;
 };
@@ -451,6 +381,7 @@ export const unfollowStore = async (
 	c: Context<AppEnv>,
 	input: UnfollowStoreInput
 ) => {
+	const auth = requireUser(c);
 	const { storeId } = input;
 
 	const store = await StoreData.getStoreByIdWithFollowers(
@@ -462,13 +393,7 @@ export const unfollowStore = async (
 		throw new LogicError('StoreNotFound');
 	}
 
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
-
-	const currentUserId = c.var.auth.id;
-
-	const isFollowing = store.followers.some(f => f.followerId === currentUserId);
+	const isFollowing = store.followers.some(f => f.followerId === auth.id);
 
 	if (!isFollowing) {
 		throw new LogicError('NotFollowing');
@@ -476,20 +401,12 @@ export const unfollowStore = async (
 
 	const follower = await StoreData.unfollowStore(c.var.prisma, {
 		storeId,
-		userId: c.var.auth.id
+		userId: auth.id
 	});
 
-	if (c.var.auth.anonymous) return follower;
+	if (auth.anonymous) return follower;
 
-	c.var.services.analytics.track({
-		event: 'store_unfollowed',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId,
-			storeName: store.name
-		},
-		groups: { store: storeId }
-	});
+	track(c, 'store_unfollowed', storeId, { storeId, storeName: store.name });
 
 	return follower;
 };

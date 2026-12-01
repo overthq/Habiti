@@ -54,7 +54,6 @@ export const logicErrors = {
 		'Unauthorized: Cannot act on products from a different store'
 	],
 	ProductInvalidRating: [400, 'Product rating must be between 1 and 5'],
-	ProductStoreNotFound: [404, 'Store not found'],
 	ProductInsufficientStock: [
 		409,
 		'Insufficient stock for one or more products'

@@ -8,9 +8,10 @@ import * as StoreData from '../data/stores';
 
 import { TransactionFilters } from '../data/transactions';
 import type { AppEnv } from '../../types/hono';
+import { track } from '../analytics';
 import { TransactionStatus } from '../../generated/prisma/client';
 import { LogicError } from './errors';
-import { assertStoreScope } from './permissions';
+import { assertStoreScope, requireUser } from './permissions';
 import { runSerializable } from '../../utils/prisma';
 
 export const getStoreTransactions = async (
@@ -31,10 +32,6 @@ export const getTransactionById = async (
 	c: Context<AppEnv>,
 	transactionId: string
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
-
 	const transaction = await TransactionData.getTransactionById(
 		c.var.prisma,
 		transactionId
@@ -193,18 +190,13 @@ export const createPayoutTransaction = async (
 		throw new LogicError('PayoutFailed');
 	}
 
-	c.var.services.analytics.track({
-		event: 'payout_created',
-		distinctId: userId,
-		properties: {
-			storeId,
-			amount,
-			transactionId: payout.id,
-			storeName: store.name,
-			payoutAccountId: payoutAccount.id,
-			availableBeforePayout: availableForPayout
-		},
-		groups: { store: storeId }
+	track(c, 'payout_created', storeId, {
+		storeId,
+		amount,
+		transactionId: payout.id,
+		storeName: store.name,
+		payoutAccountId: payoutAccount.id,
+		availableBeforePayout: availableForPayout
 	});
 
 	return (
@@ -222,9 +214,7 @@ export const updatePayoutTransactionStatus = async (
 	c: Context<AppEnv>,
 	input: UpdatePayoutTransactionStatusInput
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	requireUser(c);
 
 	const updated = await TransactionData.adminUpdatePayoutTransaction(
 		c.var.prisma,
@@ -232,15 +222,10 @@ export const updatePayoutTransactionStatus = async (
 		input.status
 	);
 
-	c.var.services.analytics.track({
-		event: 'payout_transaction_updated',
-		distinctId: c.var.auth.id,
-		properties: {
-			transactionId: input.transactionId,
-			status: input.status,
-			storeId: updated.storeId
-		},
-		groups: { store: updated.storeId }
+	track(c, 'payout_transaction_updated', updated.storeId, {
+		transactionId: input.transactionId,
+		status: input.status,
+		storeId: updated.storeId
 	});
 
 	return (
