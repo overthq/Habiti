@@ -1,16 +1,12 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 
 import prisma from '../config/prisma';
 import { ProductStatus } from '../generated/prisma/client';
 import { AccessTokenRole } from '../core/logic/auth';
-import { authedRequest, createTestApp, signAccessToken } from '../test/helpers';
+import { createTestApp, type signAccessToken } from '../test/helpers';
 
 // Runs against real Postgres, because the global omit in `config/prisma` and
-// the selects in `core/data/shapes` only apply to the real client. Skipped
-// when no database is configured.
-
-const hasDatabase = Boolean(process.env.DATABASE_URL);
-const suite = hasDatabase ? describe : describe.skip;
+// the selects in `core/data/shapes` only apply to the real client.
 
 const SUFFIX = `responses-it-${Date.now()}`;
 const SHOPPER_ID = `shopper-${SUFFIX}`;
@@ -56,26 +52,23 @@ const findKeys = (value: unknown, keys: string[], path = '$'): string[] => {
 	return [];
 };
 
-suite('response shapes', () => {
-	const { app } = createTestApp({ prisma });
+describe('response shapes', () => {
+	const { send } = createTestApp({ prisma });
 
-	const get = async (path: string, token?: string) => {
-		const res = await app.fetch(
-			token
-				? authedRequest(path, token)
-				: new Request(`http://test.local${path}`)
-		);
+	const get = async (
+		path: string,
+		as?: Parameters<typeof signAccessToken>[0]
+	) => {
+		const { status, body } = await send('GET', path, as ? { as } : {});
 
-		expect(res.status).toBe(200);
+		expect(status).toBe(200);
 
-		return res.json();
+		return body;
 	};
 
-	const shopperToken = () =>
-		signAccessToken({ userId: SHOPPER_ID, name: 'Shopper' });
-	const managerToken = () =>
-		signAccessToken({ userId: MANAGER_ID, name: 'Manager', storeId: STORE_ID });
-	const adminToken = () => signAccessToken({ role: AccessTokenRole.Admin });
+	const shopper = { userId: SHOPPER_ID, name: 'Shopper' };
+	const manager = { userId: MANAGER_ID, name: 'Manager', storeId: STORE_ID };
+	const admin = { role: AccessTokenRole.Admin };
 
 	beforeAll(async () => {
 		await prisma.user.createMany({
@@ -179,16 +172,6 @@ suite('response shapes', () => {
 		});
 	});
 
-	afterAll(async () => {
-		await prisma.orderProduct.deleteMany({ where: { orderId: ORDER_ID } });
-		await prisma.order.deleteMany({ where: { id: ORDER_ID } });
-		await prisma.product.deleteMany({ where: { storeId: STORE_ID } });
-		await prisma.store.deleteMany({ where: { id: STORE_ID } });
-		await prisma.user.deleteMany({
-			where: { id: { in: [SHOPPER_ID, MANAGER_ID] } }
-		});
-	});
-
 	test.each([
 		`/stores/${STORE_ID}`,
 		`/stores/${STORE_ID}/products`,
@@ -214,7 +197,7 @@ suite('response shapes', () => {
 		'/users/current/watchlist',
 		'/users/current/followed-stores'
 	])('shopper GET %s', async path => {
-		const body = await get(path, await shopperToken());
+		const body = await get(path, shopper);
 
 		expect(findKeys(body, [...NEVER_SENT, ...ADMIN_ONLY])).toEqual([]);
 	});
@@ -231,7 +214,7 @@ suite('response shapes', () => {
 		'/stores/current/payout-accounts',
 		'/stores/current/transactions'
 	])('store manager GET %s', async path => {
-		const body = await get(path, await managerToken());
+		const body = await get(path, manager);
 
 		// Managers only ever see a customer's (or co-manager's) name.
 		expect(findKeys(body, [...NEVER_SENT, ...ADMIN_ONLY, 'email'])).toEqual([]);
@@ -251,7 +234,7 @@ suite('response shapes', () => {
 		`/admin/users/${SHOPPER_ID}`,
 		`/admin/users/${MANAGER_ID}/stores`
 	])('admin GET %s', async path => {
-		const body = await get(path, await adminToken());
+		const body = await get(path, admin);
 
 		expect(findKeys(body, NEVER_SENT)).toEqual([]);
 	});
@@ -266,19 +249,13 @@ suite('response shapes', () => {
 	});
 
 	test('store orders only carry the customer id and name', async () => {
-		const { order } = await get(
-			`/stores/current/orders/${ORDER_ID}`,
-			await managerToken()
-		);
+		const { order } = await get(`/stores/current/orders/${ORDER_ID}`, manager);
 
 		expect(order.user).toEqual({ id: SHOPPER_ID, name: 'Shopper' });
 	});
 
 	test('admin sees store finances and image public ids', async () => {
-		const { store } = await get(
-			`/admin/stores/${STORE_ID}`,
-			await adminToken()
-		);
+		const { store } = await get(`/admin/stores/${STORE_ID}`, admin);
 
 		expect(store).toMatchObject({
 			followerCount: 1,

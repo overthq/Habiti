@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import { randomUUID } from 'crypto';
 
 import prisma from '../config/prisma';
@@ -6,46 +6,23 @@ import { getEmailCacheKey } from '../core/logic/auth';
 import { signInWithApple } from '../core/logic/users';
 import { getFeaturedProducts } from '../core/data/products';
 import { scenarios } from '../test/factories';
-import {
-	createFakeServices,
-	createTestApp,
-	signAccessToken
-} from '../test/helpers';
+import { createTestApp, signAccessToken } from '../test/helpers';
 
-const suite = process.env.DATABASE_URL?.includes('_e2e')
-	? describe
-	: describe.skip;
+const { redis, services, ...testApp } = createTestApp({ prisma });
+const { queueNotification } = services.notifications;
 
-const queueNotification = mock(() => {});
-const { app, redis, services } = createTestApp({
-	prisma,
-	services: {
-		...createFakeServices(),
-		notifications: { queueNotification }
-	} as unknown as ReturnType<typeof createFakeServices>
-});
-
-const send = async (
+// A fresh address each time, so the guest rate limit never applies.
+const send = (
 	method: string,
 	path: string,
 	body?: unknown,
 	accessToken?: string
-) => {
-	const res = await app.request(path, {
-		method,
-		headers: {
-			'content-type': 'application/json',
-			'x-forwarded-for': randomUUID(),
-			...(accessToken && { authorization: `Bearer ${accessToken}` })
-		},
-		...(body ? { body: JSON.stringify(body) } : {})
+) =>
+	testApp.send(method, path, {
+		body,
+		headers: { 'x-forwarded-for': randomUUID() },
+		...(accessToken && { as: accessToken })
 	});
-
-	return {
-		status: res.status,
-		body: (await res.json().catch(() => null)) as any
-	};
-};
 
 const startGuest = async (): Promise<{ accessToken: string; userId: string }> =>
 	(await send('POST', '/auth/anonymous')).body;
@@ -66,7 +43,7 @@ const signIn = async (email: string, accessToken?: string) => {
 const followerCount = async (storeId: string) =>
 	(await send('GET', `/stores/${storeId}`)).body.store.followerCount;
 
-suite('guests', () => {
+describe('guests', () => {
 	test('cannot do what needs a full account', async () => {
 		const { products } = await scenarios.storeWithProducts(prisma);
 		const { accessToken } = await startGuest();
@@ -222,7 +199,7 @@ suite('guests', () => {
 	});
 });
 
-suite('full accounts', () => {
+describe('full accounts', () => {
 	test('cannot change their email from the profile', async () => {
 		const { shopper } = await scenarios.shopperWithCart(prisma);
 		const accessToken = await signAccessToken({ userId: shopper.id });

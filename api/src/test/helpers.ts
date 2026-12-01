@@ -65,36 +65,72 @@ export const createFakePrisma = (
 		}
 	}) as unknown as PrismaClient;
 
-export const createFakeServices = () =>
-	({
-		notifications: {
-			enqueue: mock(async () => {}),
-			flush: mock(async () => {})
-		},
-		email: {
-			send: mock(async () => {}),
-			sendVerificationCode: mock(async () => {})
-		},
-		analytics: {
-			track: mock(() => {}),
-			identify: mock(() => {}),
-			flush: mock(async () => {}),
-			shutdown: mock(async () => {})
-		}
-	}) as unknown as Services;
+const createFakeServices = () => ({
+	notifications: {
+		queueNotification: mock(
+			async (
+				_: Parameters<Services['notifications']['queueNotification']>[0]
+			) => {}
+		),
+		flush: mock(async () => {})
+	} satisfies Partial<Services['notifications']>,
+	email: {
+		sendMail: mock(
+			async (_: Parameters<Services['email']['sendMail']>[0]) => true
+		)
+	} satisfies Partial<Services['email']>,
+	analytics: {
+		track: mock((_: Parameters<Services['analytics']['track']>[0]) => {}),
+		identify: mock(() => {}),
+		flush: mock(async () => {}),
+		shutdown: mock(async () => {})
+	} satisfies Partial<Services['analytics']>
+});
 
-export const createTestApp = (options: CreateAppOptions = {}) => {
+interface SendOptions {
+	/** Claims to sign a token from, or a token. Signed out when left out. */
+	as?: AccessTokenOverrides | string;
+	body?: unknown;
+	headers?: Record<string, string>;
+}
+
+export const createTestApp = (
+	options: Omit<CreateAppOptions, 'services'> = {}
+) => {
 	const redis = (options.redis as FakeRedis | undefined) ?? createFakeRedis();
 	const prisma = options.prisma ?? createFakePrisma();
-	const services = options.services ?? createFakeServices();
+	const services = createFakeServices();
 
 	const app = createApp({
 		prisma,
 		redis,
-		services
+		services: services as unknown as Services
 	});
 
-	return { app, redis, prisma, services };
+	const send = async (
+		method: string,
+		path: string,
+		{ as, body, headers }: SendOptions = {}
+	) => {
+		const token = typeof as === 'object' ? await signAccessToken(as) : as;
+
+		const res = await app.request(path, {
+			method,
+			headers: {
+				...(token && { authorization: `Bearer ${token}` }),
+				...(body !== undefined && { 'content-type': 'application/json' }),
+				...headers
+			},
+			...(body !== undefined && { body: JSON.stringify(body) })
+		});
+
+		return {
+			status: res.status,
+			body: (await res.json().catch(() => null)) as any
+		};
+	};
+
+	return { app, send, redis, prisma, services };
 };
 
 type AccessTokenOverrides = {
