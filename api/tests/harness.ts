@@ -2,23 +2,15 @@ import { mock } from 'bun:test';
 import { createHmac, randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 
-import { createApp, type CreateAppOptions } from '../app';
-import { env } from '../config/env';
-import * as AuthLogic from '../core/logic/auth';
+import { createApp } from '../src/app';
+import { env } from '../src/config/env';
+import * as AuthLogic from '../src/core/logic/auth';
 
 import type { RedisClient } from 'bun';
-import type Services from '../services';
-import type { PrismaClient } from '../config/prisma';
+import type Services from '../src/services';
 
-export type FakeRedis = RedisClient & {
-	store: Map<string, string>;
-	expirations: Map<string, number>;
-};
-
-export const createFakeRedis = (
-	initial: Record<string, string> = {}
-): FakeRedis => {
-	const store = new Map<string, string>(Object.entries(initial));
+const createFakeRedis = () => {
+	const store = new Map<string, string>();
 	const expirations = new Map<string, number>();
 
 	const bump = (key: string, by: number) => {
@@ -29,8 +21,6 @@ export const createFakeRedis = (
 	};
 
 	return {
-		store,
-		expirations,
 		get: mock(async (key: string) => store.get(key) ?? null),
 		set: mock(async (key: string, value: string) => {
 			store.set(key, String(value));
@@ -48,22 +38,8 @@ export const createFakeRedis = (
 		decr: mock(async (key: string) => bump(key, -1)),
 		ping: mock(async () => 'PONG' as const),
 		close: mock(() => {})
-	} as unknown as FakeRedis;
+	} as unknown as RedisClient;
 };
-
-export const createFakePrisma = (
-	models: Record<string, unknown> = {}
-): PrismaClient =>
-	new Proxy(models, {
-		get(target, prop: string) {
-			if (prop in target) return target[prop];
-
-			throw new Error(
-				`fake prisma: unexpected access to \`${String(prop)}\`. ` +
-					`Stub it via createTestApp({ prisma: createFakePrisma({ ${String(prop)}: … }) }).`
-			);
-		}
-	}) as unknown as PrismaClient;
 
 const createFakeServices = () => ({
 	notifications: {
@@ -94,15 +70,11 @@ interface SendOptions {
 	headers?: Record<string, string>;
 }
 
-export const createTestApp = (
-	options: Omit<CreateAppOptions, 'services'> = {}
-) => {
-	const redis = (options.redis as FakeRedis | undefined) ?? createFakeRedis();
-	const prisma = options.prisma ?? createFakePrisma();
+export const createTestApp = () => {
+	const redis = createFakeRedis();
 	const services = createFakeServices();
 
 	const app = createApp({
-		prisma,
 		redis,
 		services: services as unknown as Services
 	});
@@ -143,7 +115,7 @@ export const createTestApp = (
 		});
 	};
 
-	return { app, send, deliverWebhook, redis, prisma, services };
+	return { app, send, deliverWebhook, redis, services };
 };
 
 /** Retries until `check` stops throwing, for work that outlives its request. */
@@ -203,6 +175,3 @@ export const authedRequest = (
 			...init.headers
 		}
 	});
-
-export const anonymousRequest = (path: string) =>
-	new Request(`http://test.local${path}`);

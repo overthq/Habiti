@@ -9,11 +9,11 @@ import {
 	SimpleSpanProcessor
 } from '@opentelemetry/sdk-trace-base';
 
-import type { AppEnv } from '../types/hono';
-import { tracer } from '../services/tracer';
-import { authedRequest, createTestApp, signAccessToken } from '../test/helpers';
-import { authenticate, optionalAuth } from './auth';
-import logsMiddleware from './logs';
+import type { AppEnv } from '../src/types/hono';
+import { tracer } from '../src/services/tracer';
+import { authedRequest, createTestApp, signAccessToken } from './harness';
+import { authenticate, optionalAuth } from '../src/middleware/auth';
+import logsMiddleware from '../src/middleware/logs';
 
 const TRACEPARENT_RE = /^00-([0-9a-f]{32})-([0-9a-f]{16})-0[01]$/;
 const inboundTraceId = 'ab'.repeat(16);

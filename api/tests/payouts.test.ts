@@ -10,9 +10,9 @@ import {
 import { AccessTokenRole } from '../src/core/logic/auth';
 import * as Paystack from '../src/lib/paystack';
 import { scenarios } from '../src/test/factories';
-import { createTestApp, eventually } from '../src/test/helpers';
+import { createTestApp, eventually } from './harness';
 
-const { send, deliverWebhook, services } = createTestApp({ prisma });
+const { send, deliverWebhook, services } = createTestApp();
 
 const transfer = spyOn(Paystack, 'transfer');
 const resolveAccountNumber = spyOn(Paystack, 'resolveAccountNumber');

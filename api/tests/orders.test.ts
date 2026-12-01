@@ -7,11 +7,11 @@ import { scenarios } from '../src/test/factories';
 import { handleChargeSuccess } from '../src/core/logic/payments';
 import { AccessTokenRole } from '../src/core/logic/auth';
 import { rootLogger } from '../src/services/logger';
-import { createTestApp } from '../src/test/helpers';
+import { createTestApp } from './harness';
 
 type Shop = Awaited<ReturnType<typeof scenarios.storeWithProducts>>;
 
-const { send, services } = createTestApp({ prisma });
+const { send, services } = createTestApp();
 
 const order = (
 	shopper: { id: string },

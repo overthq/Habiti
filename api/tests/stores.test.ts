@@ -1,11 +1,14 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { randomUUID } from 'crypto';
 
 import prisma from '../src/config/prisma';
 import { scenarios } from '../src/test/factories';
-import { createTestApp } from '../src/test/helpers';
+import { createTestApp } from './harness';
+import { createSession, isSessionDenied } from '../src/core/data/sessions';
 import { AccessTokenRole } from '../src/core/logic/auth';
+import { removeStoreManager } from '../src/core/logic/stores';
 
-const { send } = createTestApp({ prisma });
+const { send, redis, services } = createTestApp();
 
 type Seller = { merchant: { id: string }; store: { id: string } };
 
@@ -193,5 +196,98 @@ describe('a store can only change what it owns', () => {
 		});
 
 		expect(res.body.cartProduct.cartId).toBe(cart.id);
+	});
+});
+
+describe('the store a request acts on', () => {
+	test('comes from the token, never from a header', async () => {
+		const { store, category } = await scenarios.storeWithProducts(prisma);
+		const { shopper } = await scenarios.shopperWithCart(prisma);
+		const options = {
+			as: { userId: shopper.id },
+			headers: { 'x-market-store-id': store.id }
+		};
+
+		const orders = await send('GET', '/stores/current/orders', options);
+		const managers = await send('GET', '/stores/current/managers', options);
+		const created = await send('POST', '/stores/current/categories', {
+			...options,
+			body: { name: 'Injected' }
+		});
+
+		expect([orders, managers, created].map(({ status }) => status)).toEqual([
+			400, 400, 400
+		]);
+		expect(
+			await prisma.storeProductCategory.findMany({
+				where: { storeId: store.id }
+			})
+		).toMatchObject([{ id: category.id }]);
+	});
+});
+
+describe('removing a manager', () => {
+	const remove = (store: { id: string }, by: string, userId: string) =>
+		removeStoreManager(
+			{ var: { auth: { id: by }, prisma, redis, services } } as never,
+			{ storeId: store.id, userId }
+		);
+
+	test('ends their sessions, and not those of who removed them', async () => {
+		const { store, merchant } = await scenarios.merchant(prisma);
+		const { merchant: removed } = await scenarios.merchant(prisma);
+		await prisma.storeManager.create({
+			data: { storeId: store.id, managerId: removed.id }
+		});
+		const [theirs, own] = await Promise.all(
+			[removed, merchant].map(({ id }) => createSession(prisma, { userId: id }))
+		);
+
+		await remove(store, merchant.id, removed.id);
+
+		expect(await isSessionDenied(redis, theirs!.id)).toBe(true);
+		expect(await isSessionDenied(redis, own!.id)).toBe(false);
+		expect(
+			await prisma.storeManager.findMany({ where: { storeId: store.id } })
+		).toMatchObject([{ managerId: merchant.id }]);
+	});
+
+	test('is refused for the last one', async () => {
+		const { store, merchant } = await scenarios.merchant(prisma);
+		const session = await createSession(prisma, { userId: merchant.id });
+
+		expect(
+			await remove(store, merchant.id, merchant.id).catch(error => error.code)
+		).toBe('CannotRemoveLastManager');
+		expect(await isSessionDenied(redis, session.id)).toBe(false);
+	});
+});
+
+describe('an unlisted store', () => {
+	test("only appears in an admin's search", async () => {
+		const name = `Hidden ${randomUUID()}`;
+		const { store, products } = await scenarios.storeWithProducts(prisma);
+		await prisma.store.update({
+			where: { id: store.id },
+			data: { name, unlisted: true }
+		});
+		await prisma.product.update({
+			where: { id: products[0].id },
+			data: { name }
+		});
+		const search = async (as?: { role: AccessTokenRole }) =>
+			(
+				await send(
+					'GET',
+					`/search?query=${encodeURIComponent(name)}`,
+					as ? { as } : {}
+				)
+			).body;
+
+		expect(await search()).toEqual({ products: [], stores: [] });
+		expect(await search({ role: AccessTokenRole.Admin })).toMatchObject({
+			products: [{ id: products[0].id }],
+			stores: [{ id: store.id }]
+		});
 	});
 });

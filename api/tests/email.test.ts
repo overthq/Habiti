@@ -7,9 +7,9 @@ import * as SessionData from '../src/core/data/sessions';
 import { AccessTokenRole } from '../src/core/logic/auth';
 import { EmailType } from '../src/services/email';
 import { scenarios } from '../src/test/factories';
-import { createTestApp } from '../src/test/helpers';
+import { createTestApp } from './harness';
 
-const { send, redis, services } = createTestApp({ prisma });
+const { send, redis, services } = createTestApp();
 const { sendMail } = services.email;
 
 const newEmail = () => `new-${randomUUID()}@e2e.habiti.test`;

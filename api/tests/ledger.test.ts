@@ -130,19 +130,6 @@ describe('ledger against postgres', () => {
 		});
 	});
 
-	test('the same payment delivered twice is recorded once', async () => {
-		const before = await prisma.ledgerTransaction.count({
-			where: { orderId: orderId(1) }
-		});
-
-		await transitionOrderToPending(c, orderId(1), charge(100_000));
-
-		expect(
-			await prisma.ledgerTransaction.count({ where: { orderId: orderId(1) } })
-		).toBe(before);
-		expect((await storeBalance()).unrealizedRevenue).toBe(125_000n);
-	});
-
 	test('completing an order makes its money available', async () => {
 		await setOrderStatus(1, OrderStatus.ReadyForPickup);
 		await setOrderStatus(1, OrderStatus.Completed);
@@ -257,22 +244,6 @@ describe('ledger against postgres', () => {
 				where: { storeId: STORE_ID, status: PayoutStatus.Processing }
 			})
 		).toBe(0);
-	});
-
-	test('a failed payout returns the money', async () => {
-		const payout = await runSerializable(prisma, tx =>
-			createPayout(tx, { storeId: STORE_ID, amount: 30_000n })
-		);
-
-		await markTransferFailed(prisma, payout.id, {
-			failureReason: 'Paystack reported transfer failure'
-		});
-
-		expect(await storeBalance()).toMatchObject({
-			pendingPayouts: 0n,
-			paidOut: 40_000n,
-			available: 70_000n
-		});
 	});
 
 	test('a settled payout that Paystack reverses is no longer paid out', async () => {

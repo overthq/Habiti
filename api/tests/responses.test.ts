@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import prisma from '../src/config/prisma';
 import { ProductStatus } from '../src/generated/prisma/client';
 import { AccessTokenRole } from '../src/core/logic/auth';
-import { createTestApp, type signAccessToken } from '../src/test/helpers';
+import { createTestApp, type signAccessToken } from './harness';
 
 // Runs against real Postgres, because the global omit in `config/prisma` and
 // the selects in `core/data/shapes` only apply to the real client.
@@ -53,7 +53,7 @@ const findKeys = (value: unknown, keys: string[], path = '$'): string[] => {
 };
 
 describe('response shapes', () => {
-	const { send } = createTestApp({ prisma });
+	const { send } = createTestApp();
 
 	const get = async (
 		path: string,
