@@ -122,6 +122,28 @@ suite('a store can only change what it owns', () => {
 		expect(paid.status).toBe(200);
 	});
 
+	test("another store's product cannot be edited or archived", async () => {
+		const { products, category } = await scenarios.storeWithProducts(prisma);
+		const path = `/products/${products[1].id}`;
+
+		const edited = await asSeller(rival, 'PUT', path, { name: 'Taken' });
+		const archived = await asSeller(rival, 'DELETE', path);
+		const recategorised = await asSeller(rival, 'PUT', `${path}/categories`, {
+			add: [],
+			remove: [category.id]
+		});
+
+		expect(edited.status).toBe(403);
+		expect(archived.status).toBe(403);
+		expect(recategorised.status).toBe(403);
+		expect(
+			await prisma.product.findUniqueOrThrow({
+				where: { id: products[1].id },
+				select: { name: true, status: true }
+			})
+		).toEqual({ name: products[1].name, status: 'Active' });
+	});
+
 	test("another store's category cannot be renamed, deleted or used", async () => {
 		const { category } = await scenarios.storeWithProducts(prisma);
 		const path = `/categories/${category.id}`;

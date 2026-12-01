@@ -8,15 +8,19 @@ interface StoreScope {
 	userId: string;
 }
 
+export const requireUser = (c: Context<AppEnv>) => {
+	if (!c.var.auth) {
+		throw new LogicError('NotAuthenticated');
+	}
+
+	return c.var.auth;
+};
+
 export const assertStoreScope = (
 	c: Context<AppEnv>,
 	storeId?: string
 ): StoreScope => {
-	const userId = c.var.auth?.id;
-
-	if (!userId) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const { id: userId } = requireUser(c);
 
 	if (c.var.isAdmin) {
 		const target = storeId ?? c.var.storeId;

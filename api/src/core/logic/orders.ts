@@ -19,9 +19,10 @@ import * as PushTokenData from '../data/pushTokens';
 import { calculatePaystackFee, calculateHabitiFee } from './carts';
 import { createOrderSchema, updateOrderSchema } from '../validations/rest';
 import type { AppEnv } from '../../types/hono';
+import { track } from '../analytics';
 import { InitializeTransactionResponse } from '../../lib/paystack';
 import { LogicError } from './errors';
-import { assertStoreScope } from './permissions';
+import { assertStoreScope, requireUser } from './permissions';
 import { OrderFilters } from '../../utils/queries';
 import { NotificationType } from '../notifications';
 import { runSerializable } from '../../utils/prisma';
@@ -38,11 +39,8 @@ export const createOrder = async (
 	c.var.tracer.startSpan('order.create', async () => createOrderImpl(c, input));
 
 const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
+	const auth = requireUser(c);
 	const { data: validatedInput, success } = createOrderSchema.safeParse(input);
-
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
 
 	if (!success) {
 		throw new LogicError('ValidationFailed');
@@ -56,11 +54,11 @@ const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
 		throw new LogicError('CartNotFound');
 	}
 
-	validateCart(cart, c.var.auth.id);
+	validateCart(cart, auth.id);
 
 	const card = cardId
 		? await c.var.prisma.card.findUnique({
-				where: { id: cardId, userId: c.var.auth.id },
+				where: { id: cardId, userId: auth.id },
 				omit: { authorizationCode: false }
 			})
 		: null;
@@ -72,7 +70,7 @@ const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
 	const { orderData, total } = OrderData.getOrderData(cart.products);
 	const transactionFee = calculatePaystackFee(total);
 	const serviceFee = calculateHabitiFee();
-	const userId = c.var.auth.id;
+	const userId = auth.id;
 	const storeId = cart.storeId;
 
 	// All orders start as PaymentPending. Revenue is only tracked
@@ -168,16 +166,11 @@ const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
 		});
 	}
 
-	c.var.services.analytics.track({
-		event: 'order_created',
-		distinctId: userId,
-		properties: {
-			orderId: order.id,
-			amount: order.total,
-			productCount: cart.products.length,
-			productIds: cart.products.map(p => p.productId)
-		},
-		groups: { store: storeId }
+	track(c, 'order_created', storeId, {
+		orderId: order.id,
+		amount: order.total,
+		productCount: cart.products.length,
+		productIds: cart.products.map(p => p.productId)
 	});
 
 	return {
@@ -238,10 +231,6 @@ const updateOrderStatusImpl = async (
 ) => {
 	const { data: validatedInput, success } = updateOrderSchema.safeParse(input);
 
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
-
 	if (!success) {
 		throw new LogicError('ValidationFailed');
 	}
@@ -285,7 +274,6 @@ const updateOrderStatusImpl = async (
 		storeName: updatedOrder.store.name,
 		pushToken: updatedOrder.user.pushTokens[0] ?? undefined,
 		orderId: updatedOrder.id,
-		userId: c.var.auth.id,
 		storeId: updatedOrder.storeId,
 		amount: updatedOrder.total,
 		status
@@ -315,9 +303,7 @@ const validateStatusTransition = (
 };
 
 export const getOrderById = async (c: Context<AppEnv>, orderId: string) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
 	const order = await OrderData.getOrderById(
 		c.var.prisma,
@@ -329,29 +315,20 @@ export const getOrderById = async (c: Context<AppEnv>, orderId: string) => {
 		throw new LogicError('OrderNotFound');
 	}
 
-	const userOwnsOrder = order.userId === c.var.auth.id;
+	const userOwnsOrder = order.userId === auth.id;
 	const storeOwnsOrder = order.storeId === c.var.storeId;
 
 	if (!c.var.isAdmin && !userOwnsOrder && !storeOwnsOrder) {
 		throw new LogicError('Forbidden');
 	}
 
-	c.var.services.analytics.track({
-		event: 'order_viewed',
-		distinctId: c.var.auth.id,
-		properties: {
-			orderId: order.id
-		},
-		groups: { store: order.storeId }
-	});
+	track(c, 'order_viewed', order.storeId, { orderId: order.id });
 
 	return order;
 };
 
 export const confirmPickup = async (c: Context<AppEnv>, orderId: string) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
 	const currentOrder = await OrderData.getOrderByIdWithStore(
 		c.var.prisma,
@@ -362,7 +339,7 @@ export const confirmPickup = async (c: Context<AppEnv>, orderId: string) => {
 		throw new LogicError('OrderNotFound');
 	}
 
-	if (currentOrder.userId !== c.var.auth.id) {
+	if (currentOrder.userId !== auth.id) {
 		throw new LogicError('Forbidden');
 	}
 
@@ -376,7 +353,6 @@ export const confirmPickup = async (c: Context<AppEnv>, orderId: string) => {
 		storeName: updatedOrder.store.name,
 		pushToken: updatedOrder.user.pushTokens[0] ?? undefined,
 		orderId: updatedOrder.id,
-		userId: c.var.auth.id,
 		storeId: currentOrder.storeId,
 		amount: updatedOrder.total,
 		status: OrderStatus.Completed
@@ -399,7 +375,6 @@ interface UpdateOrderHooksArgs {
 	storeName: string;
 	pushToken: UserPushToken | undefined;
 	orderId: string;
-	userId: string;
 	storeId: string;
 	amount: number;
 	status: OrderStatus;
@@ -409,15 +384,10 @@ export const updateOrderHooks = (
 	c: Context<AppEnv>,
 	args: UpdateOrderHooksArgs
 ) => {
-	c.var.services.analytics.track({
-		event: 'order_status_updated',
-		distinctId: args.userId,
-		properties: {
-			orderId: args.orderId,
-			amount: args.amount,
-			status: args.status
-		},
-		groups: { store: args.storeId }
+	track(c, 'order_status_updated', args.storeId, {
+		orderId: args.orderId,
+		amount: args.amount,
+		status: args.status
 	});
 
 	if (

@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 import type { AppEnv } from '../../types/hono';
 import type { StripUndefined } from '../../utils/objects';
 import { LogicError } from './errors';
-import { assertStoreScope } from './permissions';
+import { assertStoreScope, requireUser } from './permissions';
 
 interface UserAddressArgs {
 	name: string;
@@ -21,14 +21,12 @@ export const createUserAddress = async (
 	c: Context<AppEnv>,
 	args: UserAddressArgs
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
 	return c.var.prisma.address.create({
 		data: {
 			...(args as StripUndefined<UserAddressArgs>),
-			userId: c.var.auth.id
+			userId: auth.id
 		}
 	});
 };
@@ -38,15 +36,13 @@ export const editUserAddress = async (
 	addressId: string,
 	args: Partial<UserAddressArgs>
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
 	const address = await c.var.prisma.address.findUnique({
 		where: { id: addressId }
 	});
 
-	if (!address || address.userId !== c.var.auth.id) {
+	if (!address || address.userId !== auth.id) {
 		throw new LogicError('NotFound');
 	}
 
@@ -60,15 +56,13 @@ export const deleteUserAddress = async (
 	c: Context<AppEnv>,
 	addressId: string
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
 	const address = await c.var.prisma.address.findUnique({
 		where: { id: addressId }
 	});
 
-	if (!address || address.userId !== c.var.auth.id) {
+	if (!address || address.userId !== auth.id) {
 		throw new LogicError('NotFound');
 	}
 

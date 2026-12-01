@@ -4,8 +4,10 @@ import * as CartData from '../data/carts';
 import * as ProductData from '../data/products';
 import * as Shapes from '../data/shapes';
 import type { AppEnv } from '../../types/hono';
+import { track } from '../analytics';
 import { ProductStatus } from '../../generated/prisma/client';
 import { LogicError } from './errors';
+import { requireUser } from './permissions';
 
 export const getCartById = async (c: Context<AppEnv>, cartId: string) => {
 	const cart = await CartData.getCartById(c.var.prisma, cartId);
@@ -48,11 +50,9 @@ export const getCartById = async (c: Context<AppEnv>, cartId: string) => {
 };
 
 export const getCartsByUserId = async (c: Context<AppEnv>, userId: string) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
-	if (userId !== c.var.auth.id) {
+	if (userId !== auth.id) {
 		throw new LogicError('Forbidden');
 	}
 
@@ -98,18 +98,7 @@ export const addProductToCart = async (
 		...(cartId && { cartId })
 	});
 
-	// Only track analytics if user is authenticated
-	if (c.var.auth?.id) {
-		c.var.services.analytics.track({
-			event: 'product_added_to_cart',
-			distinctId: c.var.auth.id,
-			properties: {
-				productId,
-				quantity
-			},
-			groups: { store: storeId }
-		});
-	}
+	track(c, 'product_added_to_cart', storeId, { productId, quantity });
 
 	return cartProduct;
 };
@@ -123,11 +112,8 @@ export const removeProductFromCart = async (
 	c: Context<AppEnv>,
 	input: RemoveProductFromCartInput
 ) => {
+	const auth = requireUser(c);
 	const { cartId, productId } = input;
-
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
 
 	const cart = await CartData.getCartById(c.var.prisma, cartId);
 
@@ -135,12 +121,12 @@ export const removeProductFromCart = async (
 		throw new LogicError('CartNotFound');
 	}
 
-	if (cart.userId !== c.var.auth.id) {
+	if (cart.userId !== auth.id) {
 		throw new LogicError('Forbidden');
 	}
 
 	const cartProduct = await CartData.removeProductFromCart(c.var.prisma, {
-		userId: c.var.auth.id,
+		userId: auth.id,
 		cartId,
 		productId
 	});
@@ -149,15 +135,7 @@ export const removeProductFromCart = async (
 		throw new LogicError('NotFound');
 	}
 
-	c.var.services.analytics.track({
-		event: 'product_removed_from_cart',
-		distinctId: c.var.auth.id,
-		properties: {
-			productId,
-			cartId
-		},
-		groups: { store: cart.storeId }
-	});
+	track(c, 'product_removed_from_cart', cart.storeId, { productId, cartId });
 
 	return cartProduct;
 };
@@ -172,11 +150,8 @@ export const updateCartProductQuantity = async (
 	c: Context<AppEnv>,
 	input: UpdateCartQuantityInput
 ) => {
+	const auth = requireUser(c);
 	const { cartId, productId, quantity } = input;
-
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
 
 	if (quantity < 0) {
 		throw new LogicError('NegativeQuantity');
@@ -188,7 +163,7 @@ export const updateCartProductQuantity = async (
 		throw new LogicError('CartNotFound');
 	}
 
-	if (cart.userId !== c.var.auth.id) {
+	if (cart.userId !== auth.id) {
 		throw new LogicError('Forbidden');
 	}
 
@@ -198,15 +173,10 @@ export const updateCartProductQuantity = async (
 		quantity
 	});
 
-	c.var.services.analytics.track({
-		event: 'cart_quantity_updated',
-		distinctId: c.var.auth.id,
-		properties: {
-			productId,
-			cartId,
-			newQuantity: quantity
-		},
-		groups: { store: cart.storeId }
+	track(c, 'cart_quantity_updated', cart.storeId, {
+		productId,
+		cartId,
+		newQuantity: quantity
 	});
 
 	return cartProduct;
@@ -220,11 +190,8 @@ export const deleteCart = async (
 	c: Context<AppEnv>,
 	input: DeleteCartInput
 ) => {
+	const auth = requireUser(c);
 	const { cartId } = input;
-
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
 
 	const cart = await CartData.getCartById(c.var.prisma, cartId);
 
@@ -232,21 +199,16 @@ export const deleteCart = async (
 		throw new LogicError('CartNotFound');
 	}
 
-	if (cart.userId !== c.var.auth.id) {
+	if (cart.userId !== auth.id) {
 		throw new LogicError('Forbidden');
 	}
 
 	await CartData.deleteCartById(c.var.prisma, cartId);
 
-	c.var.services.analytics.track({
-		event: 'cart_deleted',
-		distinctId: c.var.auth.id,
-		properties: {
-			cartId,
-			productCount: cart.products.length,
-			cartValue: cart.total
-		},
-		groups: { store: cart.storeId }
+	track(c, 'cart_deleted', cart.storeId, {
+		cartId,
+		productCount: cart.products.length,
+		cartValue: cart.total
 	});
 
 	return cart;

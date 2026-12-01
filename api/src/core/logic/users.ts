@@ -27,8 +27,10 @@ import type { AppleIdentity } from './apple';
 import { EmailType } from '../../services/email';
 
 import type { AppEnv } from '../../types/hono';
+import { track } from '../analytics';
 import type { CreateUserParams } from '../data/users';
 import { LogicError } from './errors';
+import { requireUser } from './permissions';
 import { UserFilters } from '../../utils/queries';
 
 export const register = async (c: Context<AppEnv>, args: unknown) => {
@@ -97,10 +99,8 @@ export const getUsers = (c: Context<AppEnv>, filters?: UserFilters) => {
 };
 
 export const getCurrentUser = (c: Context<AppEnv>) => {
-	if (!c.var.auth) {
-		throw new LogicError('NotAuthenticated');
-	}
-	return UserData.getUserById(c.var.prisma, c.var.auth.id, Shapes.currentUser);
+	const auth = requireUser(c);
+	return UserData.getUserById(c.var.prisma, auth.id, Shapes.currentUser);
 };
 
 interface UpdateUserInput {
@@ -139,19 +139,15 @@ export const updateCurrentUser = (
 	c: Context<AppEnv>,
 	input: Omit<UpdateUserInput, 'userId'>
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
-	return updateUser(c, { ...input, userId: c.var.auth.id });
+	return updateUser(c, { ...input, userId: auth.id });
 };
 
 export const deleteCurrentUser = (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
-	return deleteUser(c, { userId: c.var.auth.id });
+	return deleteUser(c, { userId: auth.id });
 };
 
 interface DeleteUserInput {
@@ -172,11 +168,9 @@ export const deleteUser = async (
 };
 
 export const getCurrentUserCredit = async (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
-	const balance = await getCustomerCredit(c.var.prisma, c.var.auth.id);
+	const balance = await getCustomerCredit(c.var.prisma, auth.id);
 
 	return { balance: Number(balance) };
 };
@@ -218,33 +212,25 @@ export const withdrawUserCredit = async (
 
 	const balance = await getCustomerCredit(c.var.prisma, input.userId);
 
-	c.var.services.analytics.track({
-		event: 'customer_credit_withdrawn',
-		distinctId: c.var.auth?.id ?? 'system',
-		properties: {
-			userId: input.userId,
-			amount: input.amount,
-			reference: input.reference
-		}
+	track(c, 'customer_credit_withdrawn', null, {
+		userId: input.userId,
+		amount: input.amount,
+		reference: input.reference
 	});
 
 	return { balance: Number(balance) };
 };
 
 export const getFollowedStores = (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
-	return StoreData.getFollowedStores(c.var.prisma, c.var.auth.id);
+	return StoreData.getFollowedStores(c.var.prisma, auth.id);
 };
 
 export const getManagedStores = (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
-	return UserData.getManagedStores(c.var.prisma, c.var.auth.id);
+	return UserData.getManagedStores(c.var.prisma, auth.id);
 };
 
 export const getUserById = (c: Context<AppEnv>, userId: string) => {
@@ -255,39 +241,31 @@ export const getOrders = (
 	c: Context<AppEnv>,
 	query: Prisma.OrderFindManyArgs
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
-	return OrderData.getOrdersByUserId(c.var.prisma, c.var.auth.id, query);
+	return OrderData.getOrdersByUserId(c.var.prisma, auth.id, query);
 };
 
 export const getCarts = (
 	c: Context<AppEnv>,
 	query: Prisma.CartFindManyArgs
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
-	return CartData.getCartsByUserId(c.var.prisma, c.var.auth.id, query);
+	return CartData.getCartsByUserId(c.var.prisma, auth.id, query);
 };
 
 export const getCards = (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
-	return CardData.getCardsByUserId(c.var.prisma, c.var.auth.id);
+	return CardData.getCardsByUserId(c.var.prisma, auth.id);
 };
 
 export const getDeliveryAddresses = (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
 	return c.var.prisma.address.findMany({
-		where: { userId: c.var.auth.id },
+		where: { userId: auth.id },
 		orderBy: { createdAt: 'desc' }
 	});
 };
@@ -446,19 +424,15 @@ export const signInWithApple = async (
 };
 
 export const getCurrentUserSessions = (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
-	return SessionData.getUserSessions(c.var.prisma, c.var.auth.id);
+	return SessionData.getUserSessions(c.var.prisma, auth.id);
 };
 
 export const revokeCurrentUserSessions = async (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
-	await revokeUserSessions(c, c.var.auth.id);
+	await revokeUserSessions(c, auth.id);
 };
 
 const revokeUserSessions = async (
@@ -480,13 +454,11 @@ export const revokeCurrentUserSession = async (
 	c: Context<AppEnv>,
 	sessionId: string
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
 	const session = await SessionData.getSessionById(c.var.prisma, sessionId);
 
-	if (!session || session.userId !== c.var.auth.id) {
+	if (!session || session.userId !== auth.id) {
 		throw new LogicError('SessionNotFound');
 	}
 
@@ -614,13 +586,11 @@ export const confirmEmailUpdate = async (c: Context<AppEnv>, code: string) => {
 };
 
 const getRequiredUser = async (c: Context<AppEnv>) => {
-	if (!c.var.auth) {
-		throw new LogicError('NotAuthenticated');
-	}
+	const auth = requireUser(c);
 
 	const user = await UserData.getUserById(
 		c.var.prisma,
-		c.var.auth.id,
+		auth.id,
 		Shapes.currentUser
 	);
 
