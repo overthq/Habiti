@@ -448,22 +448,6 @@ export const unfollowStore = async (
 	return follower;
 };
 
-export const getStoresByUserId = async (c: Context<AppEnv>, userId: string) => {
-	if (!c.var.auth?.id || userId !== c.var.auth.id) {
-		throw new LogicError('Forbidden');
-	}
-
-	return StoreData.getStoresByUserId(c.var.prisma, userId);
-};
-
-export const getFollowedStores = async (c: Context<AppEnv>, userId: string) => {
-	if (!c.var.auth?.id || userId !== c.var.auth.id) {
-		throw new LogicError('Forbidden');
-	}
-
-	return StoreData.getFollowedStores(c.var.prisma, userId);
-};
-
 export const getStores = async (c: Context<AppEnv>, query: any) => {
 	return c.var.prisma.store.findMany({ ...query, select: Shapes.adminStore });
 };

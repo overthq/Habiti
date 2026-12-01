@@ -49,16 +49,6 @@ export const getCartById = async (c: Context<AppEnv>, cartId: string) => {
 	};
 };
 
-export const getCartsByUserId = async (c: Context<AppEnv>, userId: string) => {
-	const auth = requireUser(c);
-
-	if (userId !== auth.id) {
-		throw new LogicError('Forbidden');
-	}
-
-	return CartData.getCartsByUserId(c.var.prisma, userId);
-};
-
 interface AddProductToCartInput {
 	storeId: string;
 	productId: string;
@@ -201,38 +191,6 @@ export const updateCartProductQuantity = async (
 	});
 
 	return cartProduct;
-};
-
-interface DeleteCartInput {
-	cartId: string;
-}
-
-export const deleteCart = async (
-	c: Context<AppEnv>,
-	input: DeleteCartInput
-) => {
-	const auth = requireUser(c);
-	const { cartId } = input;
-
-	const cart = await CartData.getCartById(c.var.prisma, cartId);
-
-	if (!cart) {
-		throw new LogicError('CartNotFound');
-	}
-
-	if (cart.userId !== auth.id) {
-		throw new LogicError('Forbidden');
-	}
-
-	await c.var.prisma.cart.delete({ where: { id: cartId } });
-
-	track(c, 'cart_deleted', cart.storeId, {
-		cartId,
-		productCount: cart.products.length,
-		cartValue: cart.total
-	});
-
-	return cart;
 };
 
 export const calculatePaystackFee = (subTotal: number) => {

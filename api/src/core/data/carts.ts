@@ -1,4 +1,3 @@
-import { Prisma } from '../../generated/prisma/client';
 import type { PrismaClient } from '../../config/prisma';
 import * as Shapes from './shapes';
 
@@ -38,24 +37,4 @@ export const getCartById = async (prisma: PrismaClient, cartId: string) => {
 	}, 0);
 
 	return { ...cart, total: cartTotal };
-};
-
-export const getCartsByUserId = async (
-	prisma: PrismaClient,
-	userId: string,
-	query?: Prisma.CartFindManyArgs
-) => {
-	const carts = await prisma.cart.findMany({
-		...query,
-		where: { ...query?.where, userId },
-		select: {
-			...Shapes.cart,
-			products: {
-				select: { ...Shapes.cartProduct, product: { select: Shapes.product } }
-			},
-			store: { select: Shapes.store }
-		}
-	});
-
-	return carts;
 };

@@ -142,7 +142,7 @@ api/
 │   ├── core/                 # Domain layer
 │   │   ├── data/             # Prisma access, one module per entity
 │   │   ├── logic/            # Business logic, orchestrates data modules
-│   │   ├── payments/         # Paystack client, types and payload validation
+│   │   ├── payments/         # Paystack payload validation
 │   │   ├── validations/      # Request/response schemas
 │   │   └── notifications.ts  # Push notification helpers
 │   ├── routes/               # Hono route handlers, mounted in routes/index.ts

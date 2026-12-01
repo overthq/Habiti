@@ -28,7 +28,10 @@ const createTransferRecipient = mock(async (_options: any) => ({
 	}
 }));
 
-mock.module('../payments', () => ({
+const paystack = await import('../../lib/paystack');
+
+mock.module('../../lib/paystack', () => ({
+	...paystack,
 	resolveAccountNumber,
 	createTransferRecipient
 }));

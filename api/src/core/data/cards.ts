@@ -1,5 +1,4 @@
 import type { PrismaClient } from '../../config/prisma';
-import * as Shapes from './shapes';
 
 interface StoreCardData {
 	email: string;
@@ -38,16 +37,3 @@ export const storeCard = (
 			user: { connect: { id: userId } }
 		}
 	});
-
-export const getCardsByUserId = async (
-	prisma: PrismaClient,
-	userId: string
-) => {
-	const cards = await prisma.card.findMany({
-		where: { userId },
-		orderBy: { createdAt: 'desc' },
-		select: Shapes.card
-	});
-
-	return cards;
-};

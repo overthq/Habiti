@@ -5,7 +5,10 @@ import { track } from '../analytics';
 import { PayoutAccountStatus } from '../../generated/prisma/client';
 import * as PayoutAccountData from '../data/payoutAccounts';
 import { PAYSTACK_PROVIDER } from '../data/payoutAccounts';
-import { createTransferRecipient, resolveAccountNumber } from '../payments';
+import {
+	createTransferRecipient,
+	resolveAccountNumber
+} from '../../lib/paystack';
 import { runSerializable } from '../../utils/prisma';
 import { assertStoreScope } from './permissions';
 import { LogicError } from './errors';

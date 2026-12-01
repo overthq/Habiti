@@ -20,62 +20,6 @@ export const getProductById = async (
 	return product;
 };
 
-export const getProductsByStoreId = async (
-	prisma: PrismaClient,
-	storeId: string,
-	{ includeArchived = false }: { includeArchived?: boolean } = {}
-) => {
-	const products = await prisma.product.findMany({
-		where: {
-			storeId,
-			...(includeArchived ? {} : { status: { not: ProductStatus.Archived } })
-		},
-		select: {
-			...Shapes.product,
-			categories: { select: Shapes.productCategory }
-		},
-		orderBy: { createdAt: 'desc' }
-	});
-
-	return products;
-};
-
-export const removeFromWatchlist = async (
-	prisma: PrismaClient,
-	userId: string,
-	productId: string
-) => {
-	await prisma.watchlistProduct.delete({
-		where: {
-			userId_productId: {
-				userId,
-				productId
-			}
-		}
-	});
-};
-
-interface CreateProductOptionParams {
-	productId: string;
-	name: string;
-	description: string | undefined;
-}
-
-export const createProductOption = async (
-	prisma: PrismaClient,
-	params: CreateProductOptionParams
-) => {
-	const productOption = await prisma.productOption.create({
-		data: {
-			productId: params.productId,
-			name: params.name,
-			description: params.description ?? null
-		}
-	});
-
-	return productOption;
-};
-
 export interface GetFeaturedProductsOptions {
 	take?: number;
 }

@@ -25,7 +25,7 @@ import * as OrderLogic from '../core/logic/orders';
 import * as TransactionLogic from '../core/logic/transactions';
 import * as PayoutAccountLogic from '../core/logic/payoutAccounts';
 import { LogicError } from '../core/logic/errors';
-import { resolveAccountNumber } from '../core/payments';
+import { resolveAccountNumber } from '../lib/paystack';
 import * as Schemas from '../core/validations/rest';
 
 const admin = new Hono<AppEnv>();
