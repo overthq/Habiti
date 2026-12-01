@@ -6,15 +6,21 @@ import type { StripUndefined } from '../../utils/objects';
 
 import * as PushTokenData from '../data/pushTokens';
 import * as SessionData from '../data/sessions';
+import * as Shapes from '../data/shapes';
 import * as StoreData from '../data/stores';
 
 import { NotificationType } from '../notifications';
 
-import { OrderFilters, ProductFilters } from '../../utils/queries';
+import {
+	orderFiltersToPrismaClause,
+	productFiltersToPrismaClause,
+	type OrderFilters,
+	type ProductFilters
+} from '../../utils/queries';
 import { assertStoreScope, requireUser } from './permissions';
 
 import { LogicError } from './errors';
-import { ProductStatus } from '../../generated/prisma/client';
+import { OrderStatus, ProductStatus } from '../../generated/prisma/client';
 
 interface CreateStoreInput {
 	name: string;
@@ -93,7 +99,7 @@ export const updateStore = async (
 	c: Context<AppEnv>,
 	input: UpdateStoreInput
 ) => {
-	const { storeId, ...updateData } = input;
+	const { storeId, imageUrl, imagePublicId, ...fields } = input;
 
 	assertStoreScope(c, storeId);
 
@@ -106,29 +112,46 @@ export const updateStore = async (
 		throw new LogicError('StoreNotFound');
 	}
 
-	const store = await StoreData.updateStore(
-		c.var.prisma,
-		storeId,
-		updateData as StripUndefined<typeof updateData>,
-		c.var.isAdmin
-	);
+	const image =
+		imageUrl && imagePublicId
+			? { path: imageUrl, publicId: imagePublicId }
+			: null;
+
+	const store = await c.var.prisma.store.update({
+		where: { id: storeId },
+		data: {
+			...(fields as StripUndefined<typeof fields>),
+			...(image && { image: { upsert: { create: image, update: image } } })
+		},
+		select: c.var.isAdmin ? Shapes.adminStore : Shapes.store
+	});
 
 	track(c, 'store_updated', storeId, {
 		storeId: store.id,
 		storeName: store.name,
-		updatedFields: Object.keys(updateData)
+		updatedFields: Object.keys(input).filter(key => key !== 'storeId')
 	});
 
 	return store;
 };
 
 export const getStoreById = async (c: Context<AppEnv>, storeId: string) => {
-	const storeWithCount = await StoreData.getStoreByIdWithProducts(
-		c.var.prisma,
-		storeId,
-		c.var.isAdmin,
-		c.var.isAdmin ? undefined : { status: ProductStatus.Active }
-	);
+	const storeWithCount = await c.var.prisma.store.findUnique({
+		where: { id: storeId },
+		select: {
+			...(c.var.isAdmin ? Shapes.adminStore : Shapes.store),
+			products: {
+				select: c.var.isAdmin ? Shapes.adminProduct : Shapes.product,
+				...productFiltersToPrismaClause(
+					c.var.isAdmin ? undefined : { status: ProductStatus.Active }
+				)
+			},
+			categories: { select: Shapes.category },
+			_count: {
+				select: { followers: { where: { follower: { isAnonymous: false } } } }
+			}
+		}
+	});
 
 	if (!storeWithCount) {
 		throw new LogicError('StoreNotFound');
@@ -137,12 +160,8 @@ export const getStoreById = async (c: Context<AppEnv>, storeId: string) => {
 	const { _count, ...rest } = storeWithCount;
 	const store = { ...rest, followerCount: _count.followers };
 
-	const storeViewerContext = c.var.auth?.id
-		? await StoreData.getStoreViewerContext(
-				c.var.prisma,
-				c.var.auth.id,
-				store.id
-			)
+	const viewerContext = c.var.auth
+		? await getStoreViewerContext(c, c.var.auth.id, storeId)
 		: null;
 
 	track(c, 'store_viewed', storeId, {
@@ -150,7 +169,24 @@ export const getStoreById = async (c: Context<AppEnv>, storeId: string) => {
 		storeName: store.name
 	});
 
-	return { store, viewerContext: storeViewerContext };
+	return { store, viewerContext };
+};
+
+const getStoreViewerContext = async (
+	c: Context<AppEnv>,
+	userId: string,
+	storeId: string
+) => {
+	const storeFollower = await c.var.prisma.storeFollower.findUnique({
+		where: { storeId_followerId: { storeId, followerId: userId } }
+	});
+
+	const cart = await c.var.prisma.cart.findUnique({
+		where: { userId_storeId: { storeId, userId } },
+		select: { ...Shapes.cart, products: { select: Shapes.cartProduct } }
+	});
+
+	return { isFollowing: !!storeFollower, cart };
 };
 
 interface DeleteStoreInput {
@@ -189,7 +225,7 @@ export const deleteStore = async (
 		throw new LogicError('HasLedgerHistory');
 	}
 
-	await StoreData.deleteStore(c.var.prisma, storeId);
+	await c.var.prisma.store.delete({ where: { id: storeId } });
 
 	track(c, 'store_deleted', storeId, {
 		storeId: store.id,
@@ -204,7 +240,10 @@ export const adminDeleteStore = async (c: Context<AppEnv>, storeId: string) => {
 		throw new LogicError('Forbidden');
 	}
 
-	const store = await StoreData.getStoreById(c.var.prisma, storeId);
+	const store = await c.var.prisma.store.findUnique({
+		where: { id: storeId },
+		include: { image: true }
+	});
 
 	if (!store) {
 		throw new LogicError('StoreNotFound');
@@ -220,7 +259,7 @@ export const adminDeleteStore = async (c: Context<AppEnv>, storeId: string) => {
 		throw new LogicError('HasLedgerHistory');
 	}
 
-	await StoreData.deleteStore(c.var.prisma, storeId);
+	await c.var.prisma.store.delete({ where: { id: storeId } });
 
 	track(c, 'store_deleted', storeId, {
 		storeId: store.id,
@@ -346,9 +385,8 @@ export const followStore = async (
 		throw new LogicError('AlreadyFollowing');
 	}
 
-	const follower = await StoreData.followStore(c.var.prisma, {
-		storeId,
-		userId: auth.id
+	const follower = await c.var.prisma.storeFollower.create({
+		data: { storeId, followerId: auth.id }
 	});
 
 	if (auth.anonymous) return follower;
@@ -399,9 +437,8 @@ export const unfollowStore = async (
 		throw new LogicError('NotFollowing');
 	}
 
-	const follower = await StoreData.unfollowStore(c.var.prisma, {
-		storeId,
-		userId: auth.id
+	const follower = await c.var.prisma.storeFollower.delete({
+		where: { storeId_followerId: { storeId, followerId: auth.id } }
 	});
 
 	if (auth.anonymous) return follower;
@@ -428,7 +465,7 @@ export const getFollowedStores = async (c: Context<AppEnv>, userId: string) => {
 };
 
 export const getStores = async (c: Context<AppEnv>, query: any) => {
-	return StoreData.getStores(c.var.prisma, query);
+	return c.var.prisma.store.findMany({ ...query, select: Shapes.adminStore });
 };
 
 export const getStoreManagers = async (
@@ -436,19 +473,25 @@ export const getStoreManagers = async (
 	storeId: string,
 	query: any
 ) => {
-	return StoreData.getStoreManagers(
-		c.var.prisma,
-		storeId,
-		query,
-		c.var.isAdmin
-	);
+	return c.var.prisma.storeManager.findMany({
+		where: { storeId, ...query },
+		select: {
+			...Shapes.storeManager,
+			manager: {
+				select: c.var.isAdmin ? Shapes.adminUser : Shapes.publicUser
+			}
+		}
+	});
 };
 
 export const getStoresByManagerId = async (
 	c: Context<AppEnv>,
 	userId: string
 ) => {
-	return StoreData.getStoresByManagerId(c.var.prisma, userId);
+	return c.var.prisma.storeManager.findMany({
+		where: { managerId: userId },
+		select: { ...Shapes.storeManager, store: { select: Shapes.adminStore } }
+	});
 };
 
 export const getStoreProducts = async (
@@ -456,12 +499,10 @@ export const getStoreProducts = async (
 	storeId: string,
 	filters?: ProductFilters
 ) => {
-	return StoreData.getStoreProducts(
-		c.var.prisma,
-		storeId,
-		c.var.isAdmin,
-		filters
-	);
+	return c.var.prisma.store.findUnique({ where: { id: storeId } }).products({
+		select: c.var.isAdmin ? Shapes.adminProduct : Shapes.product,
+		...productFiltersToPrismaClause(filters)
+	});
 };
 
 export const getStoreOrders = async (
@@ -470,13 +511,22 @@ export const getStoreOrders = async (
 	filters?: OrderFilters,
 	options?: { excludePaymentPending?: boolean }
 ) => {
-	return StoreData.getStoreOrders(
-		c.var.prisma,
-		storeId,
-		c.var.isAdmin,
-		filters,
-		options
-	);
+	const { where, orderBy } = orderFiltersToPrismaClause(filters);
+
+	return c.var.prisma.order.findMany({
+		where: {
+			storeId,
+			...(options?.excludePaymentPending && {
+				status: { not: OrderStatus.PaymentPending }
+			}),
+			...where
+		},
+		orderBy: orderBy ?? { createdAt: 'desc' },
+		select: {
+			...Shapes.order,
+			user: { select: c.var.isAdmin ? Shapes.adminUser : Shapes.publicUser }
+		}
+	});
 };
 
 export const getStoreCustomer = async (
@@ -486,11 +536,25 @@ export const getStoreCustomer = async (
 ) => {
 	assertStoreScope(c, storeId);
 
-	const customer = await StoreData.getStoreCustomer(
-		c.var.prisma,
-		storeId,
-		userId
-	);
+	const customer = await c.var.prisma.user.findUnique({
+		where: { id: userId },
+		select: {
+			...Shapes.publicUser,
+			orders: {
+				where: { storeId },
+				select: {
+					...Shapes.order,
+					products: {
+						select: {
+							...Shapes.orderProduct,
+							product: { select: Shapes.product }
+						}
+					}
+				},
+				orderBy: { createdAt: 'desc' }
+			}
+		}
+	});
 
 	if (!customer) {
 		throw new LogicError('UserNotFound');
@@ -501,7 +565,12 @@ export const getStoreCustomer = async (
 
 export const getTrendingStores = async (
 	c: Context<AppEnv>,
-	options: StoreData.GetTrendingStoresOptions = {}
+	options: { take?: number } = {}
 ) => {
-	return StoreData.getTrendingStores(c.var.prisma, options);
+	return c.var.prisma.store.findMany({
+		where: { unlisted: false },
+		select: Shapes.store,
+		orderBy: [{ orderCount: 'desc' }, { createdAt: 'desc' }],
+		take: options.take ?? 6
+	});
 };

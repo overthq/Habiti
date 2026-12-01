@@ -1,5 +1,4 @@
 import { AccountKind, LedgerReason } from '../../generated/prisma/client';
-import { UserFilters, userFiltersToPrismaClause } from '../../utils/queries';
 import { runSerializable } from '../../utils/prisma';
 import { getCustomerCredit, moveMoney } from './ledger';
 import { LogicError } from '../logic/errors';
@@ -227,27 +226,5 @@ export const deleteUser = async (prisma: PrismaClient, userId: string) => {
 	await runSerializable(prisma, async tx => {
 		await detachLedgerAccounts(tx, userId);
 		await tx.user.delete({ where: { id: userId } });
-	});
-};
-
-export const getManagedStores = async (
-	prisma: PrismaClient,
-	userId: string
-) => {
-	const managedStores = await prisma.storeManager.findMany({
-		where: { managerId: userId },
-		select: { store: { select: Shapes.store } }
-	});
-
-	return managedStores.map(({ store }) => store);
-};
-
-export const getUsers = async (prisma: PrismaClient, filters?: UserFilters) => {
-	const { where, orderBy } = userFiltersToPrismaClause(filters);
-
-	return prisma.user.findMany({
-		where,
-		orderBy: orderBy ?? { createdAt: 'desc' },
-		select: Shapes.adminUser
 	});
 };

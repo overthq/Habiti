@@ -140,11 +140,20 @@ const createOrder = async (
 	const total = input.products.reduce((sum, p) => sum + p.unitPrice, 0);
 	const paid = input.status !== OrderStatus.PaymentPending;
 
-	const order = await OrderData.createOrder(prisma, {
-		userId: input.userId,
-		storeId: input.storeId,
-		total,
-		status: paid ? OrderStatus.Pending : OrderStatus.PaymentPending
+	const store = await prisma.store.update({
+		where: { id: input.storeId },
+		data: { orderCount: { increment: 1 } },
+		select: { orderCount: true }
+	});
+
+	const order = await prisma.order.create({
+		data: {
+			userId: input.userId,
+			storeId: input.storeId,
+			serialNumber: store.orderCount,
+			total,
+			status: paid ? OrderStatus.Pending : OrderStatus.PaymentPending
+		}
 	});
 
 	await prisma.orderProduct.createMany({
