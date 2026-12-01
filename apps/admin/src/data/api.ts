@@ -4,7 +4,7 @@ const getAccessToken = () =>
 	typeof window === 'undefined' ? null : localStorage.getItem('accessToken');
 
 configureApi({
-	baseURL: import.meta.env.VITE_API_URL,
+	baseURL: import.meta.env.VITE_API_URL || 'http://localhost:4000',
 	getAccessToken,
 	refreshAccessToken: async () => {
 		const { accessToken } = await refreshAdminSession();
