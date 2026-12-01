@@ -1,9 +1,12 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 
 import prisma from '../../config/prisma';
+import { OrderStatus } from '../../generated/prisma/client';
+import * as OrderData from '../data/orders';
 import { scenarios } from '../../test/factories';
 import {
 	authedRequest,
+	createFakeServices,
 	createTestApp,
 	signAccessToken
 } from '../../test/helpers';
@@ -14,7 +17,10 @@ const suite = process.env.DATABASE_URL?.includes('_e2e')
 	? describe
 	: describe.skip;
 
-const { app } = createTestApp({ prisma });
+const services = createFakeServices();
+Object.assign(services.notifications, { queueNotification: async () => {} });
+
+const { app } = createTestApp({ prisma, services });
 
 const as = async (
 	user: { id: string; email: string | null },
@@ -148,5 +154,32 @@ suite('ordering guards', () => {
 		});
 
 		expect(res.status).toBe(403);
+	});
+
+	test('a pickup confirmed during a cancellation does not undo it', async () => {
+		const { shopper, orders } = await scenarios.storeWithOrders(prisma);
+		const order = orders.readyForPickup;
+		let confirmation: Promise<Response> | undefined;
+
+		await prisma.$transaction(async tx => {
+			await OrderData.updateOrderStatus(tx, order, OrderStatus.Cancelled);
+
+			confirmation = Promise.resolve(
+				as(shopper, `/users/current/orders/${order.id}/confirm-pickup`, {})
+			);
+
+			// Long enough for the request to block on the row held above.
+			await Bun.sleep(300);
+		});
+
+		expect((await confirmation!).status).toBe(400);
+		expect(
+			await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
+		).toMatchObject({ status: 'Cancelled' });
+		expect(
+			await prisma.ledgerTransaction.count({
+				where: { idempotencyKey: `order:${order.id}:completed` }
+			})
+		).toBe(0);
 	});
 });

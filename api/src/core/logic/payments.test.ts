@@ -36,9 +36,6 @@ const fakeContext = (payoutRequests: any[]) => {
 		var: {
 			prisma: {
 				$transaction: async (fn: any) => fn(tx)
-			},
-			tracer: {
-				startSpan: async (_name: string, fn: any) => fn()
 			}
 		}
 	} as any;
@@ -183,8 +180,7 @@ const fakeOrderContext = (order: {
 				error: mock(() => {}),
 				info: mock(() => {})
 			},
-			services: { notifications: { queueNotification } },
-			tracer: { startSpan: async (_name: string, fn: any) => fn() }
+			services: { notifications: { queueNotification } }
 		}
 	} as any;
 
@@ -309,8 +305,7 @@ const fakePayoutContext = async () => {
 				error: mock(() => {}),
 				info: mock(() => {})
 			},
-			services: { notifications: { queueNotification } },
-			tracer: { startSpan: async (_name: string, fn: any) => fn() }
+			services: { notifications: { queueNotification } }
 		}
 	} as any;
 

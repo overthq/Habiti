@@ -44,41 +44,37 @@ import type { AppEnv } from '../../types/hono';
 import { pollUntil } from '../../utils/poll';
 import { runSerializable } from '../../utils/prisma';
 import { rootLogger } from '../../services/logger';
+import { tracer } from '../../services/tracer';
 import type { ApprovePaymentBody } from '../validations/rest';
 
 export const approvePayment = async (
 	c: Context<AppEnv>,
 	body: ApprovePaymentBody
-) =>
-	c.var.tracer.startSpan(
-		'paystack.approvePayment',
-		async () => {
-			const { transfers } = body.data;
+) => {
+	const { transfers } = body.data;
 
-			return runSerializable(c.var.prisma, async tx => {
-				const rows: Awaited<ReturnType<typeof tx.payout.findUnique>>[] = [];
+	return runSerializable(c.var.prisma, async tx => {
+		const rows: Awaited<ReturnType<typeof tx.payout.findUnique>>[] = [];
 
-				for (const transfer of transfers) {
-					const row = await tx.payout.findUnique({
-						where: { id: transfer.reference }
-					});
-
-					if (
-						!row ||
-						row.status !== PayoutStatus.Processing ||
-						Number(row.amount) !== transfer.amount
-					) {
-						return null;
-					}
-
-					rows.push(row);
-				}
-
-				return rows;
+		for (const transfer of transfers) {
+			const row = await tx.payout.findUnique({
+				where: { id: transfer.reference }
 			});
-		},
-		{ transferCount: body.data.transfers.length }
-	);
+
+			if (
+				!row ||
+				row.status !== PayoutStatus.Processing ||
+				Number(row.amount) !== transfer.amount
+			) {
+				return null;
+			}
+
+			rows.push(row);
+		}
+
+		return rows;
+	});
+};
 
 // --- Card charge processing ---
 
@@ -220,39 +216,38 @@ export const handlePaystackWebhookEvent = async (
 	data: any,
 	webhookEventId?: string | null
 ) =>
-	c.var.tracer.startSpan(
+	tracer.startSpan(
 		'paystack.webhook',
-		async () => handlePaystackWebhookEventImpl(c, event, data, webhookEventId),
+		async () => {
+			c.var.logger.info({ event }, 'paystack.webhook.received');
+
+			if (
+				!PAYSTACK_SUPPORTED_WEBHOOK_EVENTS.includes(
+					event as PaystackWebhookEvent
+				)
+			) {
+				c.var.logger.warn({ event }, 'paystack.webhook.unsupported');
+				return;
+			}
+
+			if (event === PaystackWebhookEvent.ChargeSuccess) {
+				await handleChargeSuccess(
+					c,
+					ChargeEventSchema.parse(data),
+					webhookEventId
+				);
+			} else if (event === PaystackWebhookEvent.TransferSuccess) {
+				await handleTransferSuccess(c, data, webhookEventId);
+			} else if (event === PaystackWebhookEvent.TransferFailure) {
+				await handleTransferFailure(c, data, webhookEventId);
+			} else if (event === PaystackWebhookEvent.TransferReversed) {
+				await handleTransferReversed(c, data, webhookEventId);
+			} else if (event === PaystackWebhookEvent.BankTransferRejected) {
+				await handleTransferRejection(c, ChargeEventSchema.parse(data));
+			}
+		},
 		{ event }
 	);
-
-const handlePaystackWebhookEventImpl = async (
-	c: Context<AppEnv>,
-	event: string,
-	data: any,
-	webhookEventId?: string | null
-) => {
-	c.var.logger.info({ event }, 'paystack.webhook.received');
-
-	if (
-		!PAYSTACK_SUPPORTED_WEBHOOK_EVENTS.includes(event as PaystackWebhookEvent)
-	) {
-		c.var.logger.warn({ event }, 'paystack.webhook.unsupported');
-		return;
-	}
-
-	if (event === PaystackWebhookEvent.ChargeSuccess) {
-		await handleChargeSuccess(c, ChargeEventSchema.parse(data), webhookEventId);
-	} else if (event === PaystackWebhookEvent.TransferSuccess) {
-		await handleTransferSuccess(c, data, webhookEventId);
-	} else if (event === PaystackWebhookEvent.TransferFailure) {
-		await handleTransferFailure(c, data, webhookEventId);
-	} else if (event === PaystackWebhookEvent.TransferReversed) {
-		await handleTransferReversed(c, data, webhookEventId);
-	} else if (event === PaystackWebhookEvent.BankTransferRejected) {
-		await handleTransferRejection(c, ChargeEventSchema.parse(data));
-	}
-};
 
 // TODO: We should validate the data input, but I'm worried that Paystack might
 // update the schema without warning.

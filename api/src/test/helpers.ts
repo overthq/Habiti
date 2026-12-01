@@ -5,7 +5,6 @@ import jwt from 'jsonwebtoken';
 import { createApp, type CreateAppOptions } from '../app';
 import { env } from '../config/env';
 import * as AuthLogic from '../core/logic/auth';
-import { tracer } from '../services/tracer';
 
 import type { RedisClient } from 'bun';
 import type Services from '../services';
@@ -92,8 +91,7 @@ export const createTestApp = (options: CreateAppOptions = {}) => {
 	const app = createApp({
 		prisma,
 		redis,
-		services,
-		tracer: options.tracer ?? tracer
+		services
 	});
 
 	return { app, redis, prisma, services };
