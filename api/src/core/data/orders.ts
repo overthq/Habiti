@@ -10,79 +10,6 @@ import { moveMoney } from './ledger';
 import type { PrismaClient, TransactionClient } from '../../config/prisma';
 import * as Shapes from './shapes';
 
-export const getOrderData = (
-	products: Prisma.CartProductGetPayload<{
-		include: { product: true };
-	}>[]
-) => {
-	let total = 0;
-
-	const orderData = products.map(p => {
-		total += p.product.unitPrice * p.quantity;
-
-		return {
-			productId: p.productId,
-			unitPrice: p.product.unitPrice,
-			quantity: p.quantity
-		};
-	});
-
-	return { orderData, total };
-};
-
-interface IncrementStoreOrderCountParams {
-	storeId: string;
-}
-
-export const incrementStoreOrderCount = async (
-	prisma: TransactionClient,
-	params: IncrementStoreOrderCountParams
-) => {
-	const { storeId } = params;
-
-	const store = await prisma.store.update({
-		where: { id: storeId },
-		data: {
-			orderCount: { increment: 1 }
-		},
-		select: { orderCount: true }
-	});
-
-	return store;
-};
-
-interface CreateOrderWithProductsParams {
-	userId: string;
-	storeId: string;
-	serialNumber: number;
-	orderData: { productId: string; unitPrice: number; quantity: number }[];
-	total: number;
-	transactionFee: number;
-	serviceFee: number;
-	status: OrderStatus;
-}
-
-export const createOrderWithProducts = async (
-	prisma: TransactionClient,
-	params: CreateOrderWithProductsParams
-) => {
-	const order = await prisma.order.create({
-		data: {
-			userId: params.userId,
-			storeId: params.storeId,
-			serialNumber: params.serialNumber,
-			products: { createMany: { data: params.orderData } },
-			total: params.total,
-			transactionFee: params.transactionFee,
-			serviceFee: params.serviceFee,
-			status: params.status
-		},
-		select: Shapes.order
-	});
-
-	return order;
-};
-
 interface DecrementProductQuantitiesParams {
 	products: { productId: string; quantity: number }[];
 }
@@ -245,33 +172,6 @@ export const getOrderById = async (
 					product: { select: admin ? Shapes.adminProduct : Shapes.product }
 				}
 			}
-		}
-	});
-
-	return order;
-};
-
-export const getOrderByIdWithStore = async (
-	prisma: PrismaClient,
-	orderId: string
-) => {
-	const order = await prisma.order.findUnique({
-		where: { id: orderId },
-		include: { store: true }
-	});
-
-	return order;
-};
-
-export const getOrderByIdWithProducts = async (
-	prisma: TransactionClient,
-	orderId: string
-) => {
-	const order = await prisma.order.findUnique({
-		where: { id: orderId },
-		include: {
-			store: true,
-			products: true
 		}
 	});
 

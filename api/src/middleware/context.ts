@@ -8,7 +8,6 @@ export const createContextMiddleware = (deps: AppDependencies) =>
 		c.set('prisma', deps.prisma);
 		c.set('redis', deps.redis);
 		c.set('services', deps.services);
-		c.set('tracer', deps.tracer);
 		c.set('storeId', undefined);
 		c.set('isAdmin', false);
 

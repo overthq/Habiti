@@ -8,7 +8,6 @@ import {
 } from '../core/data/webhookEvents';
 import { handlePaystackWebhookEvent } from '../core/logic/payments';
 import { rootLogger } from '../services/logger';
-import { tracer } from '../services/tracer';
 import { getServices } from '../dependencies';
 
 /**
@@ -66,9 +65,9 @@ async function replayWebhooks() {
 		}
 
 		// The handlers reach for a Hono context, but only for prisma, the
-		// logger, the tracer and the notification service.
+		// logger and the notification service.
 		const c = {
-			var: { prisma, logger: rootLogger, tracer, services: getServices() }
+			var: { prisma, logger: rootLogger, services: getServices() }
 		} as never;
 
 		try {
