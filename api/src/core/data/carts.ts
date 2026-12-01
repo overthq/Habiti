@@ -94,7 +94,7 @@ export const addProductToCart = async (
 		});
 
 		// FIXME: Return 404 when the cart does not exist.
-		if (!cart || cart.storeId !== args.storeId) {
+		if (!cart || cart.userId !== null || cart.storeId !== args.storeId) {
 			cart = await prisma.cart.create({
 				data: { storeId: args.storeId }
 			});

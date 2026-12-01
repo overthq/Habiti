@@ -21,6 +21,7 @@ import { createOrderSchema, updateOrderSchema } from '../validations/rest';
 import type { AppEnv } from '../../types/hono';
 import { InitializeTransactionResponse } from '../../lib/paystack';
 import { LogicError, LogicErrorCode } from './errors';
+import { assertStoreScope } from './permissions';
 import { OrderFilters } from '../../utils/queries';
 import { NotificationType } from '../notifications';
 import { runSerializable } from '../../utils/prisma';
@@ -252,6 +253,18 @@ const updateOrderStatusImpl = async (
 
 		if (!currentOrder) {
 			throw new LogicError(LogicErrorCode.OrderNotFound);
+		}
+
+		assertStoreScope(c, currentOrder.storeId);
+
+		// Only a confirmed charge moves the money, so a store cannot declare an
+		// order paid itself.
+		if (
+			currentOrder.status === OrderStatus.PaymentPending &&
+			status === OrderStatus.Pending &&
+			!c.var.isAdmin
+		) {
+			throw new LogicError(LogicErrorCode.OrderInvalidStatusTransition);
 		}
 
 		validateStatusTransition(currentOrder.status, status);
