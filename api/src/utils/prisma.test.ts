@@ -15,6 +15,12 @@ describe('isSerializationFailure', () => {
 		expect(isSerializationFailure({ cause: { originalCode: '40P01' } })).toBe(
 			true
 		);
+		expect(
+			isSerializationFailure({
+				code: 'P2010',
+				meta: { driverAdapterError: commitConflict }
+			})
+		).toBe(true);
 	});
 
 	test('ignores other errors', () => {
