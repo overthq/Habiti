@@ -8,13 +8,15 @@ interface RefreshTokenResponse {
 	refreshToken: string;
 }
 
+class SessionGoneError extends Error {}
+
 let inflightRefresh: Promise<RefreshTokenResponse> | null = null;
 
 const performRefresh = async (): Promise<RefreshTokenResponse> => {
 	const storedRefreshToken = await SecureStore.getItemAsync('refreshToken');
 
 	if (!storedRefreshToken) {
-		throw new Error('No refresh token available');
+		throw new SessionGoneError('No refresh token available');
 	}
 
 	const response = await fetch(`${env.apiUrl}/auth/refresh`, {
@@ -24,6 +26,10 @@ const performRefresh = async (): Promise<RefreshTokenResponse> => {
 		},
 		body: JSON.stringify({ refreshToken: storedRefreshToken })
 	});
+
+	if (response.status === 401) {
+		throw new SessionGoneError('Session expired');
+	}
 
 	const data = (await response.json()) as Partial<RefreshTokenResponse> & {
 		message?: string;
@@ -85,8 +91,10 @@ export const startGuestSession = async (): Promise<RefreshTokenResponse> => {
 export const ensureSession = async (): Promise<RefreshTokenResponse> => {
 	try {
 		return await refreshAuthTokens();
-	} catch {
-		return startGuestSession();
+	} catch (error) {
+		if (error instanceof SessionGoneError) return startGuestSession();
+
+		throw error;
 	}
 };
 

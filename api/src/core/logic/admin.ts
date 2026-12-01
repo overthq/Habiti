@@ -19,7 +19,8 @@ export const adminLogin = async (
 	input: AdminLoginInput
 ) => {
 	const admin = await c.var.prisma.admin.findUnique({
-		where: { email: input.email }
+		where: { email: input.email },
+		omit: { passwordHash: false }
 	});
 
 	if (!admin) {
@@ -55,26 +56,34 @@ export const adminLogin = async (
 };
 
 export const getAdminOverview = async (c: Context<AppEnv>) => {
-	const [totalStores, totalOrders, totalProducts, totalUsers, totalRevenue] =
-		await c.var.prisma.$transaction([
-			c.var.prisma.store.count({ where: { unlisted: false } }),
-			c.var.prisma.order.count({ where: { store: { unlisted: false } } }),
-			c.var.prisma.product.count({ where: { store: { unlisted: false } } }),
-			c.var.prisma.user.count(),
-			c.var.prisma.order.aggregate({
-				where: {
-					store: { unlisted: false },
-					status: 'Completed'
-				},
-				_sum: { total: true }
-			})
-		]);
+	const [
+		totalStores,
+		totalOrders,
+		totalProducts,
+		totalUsers,
+		totalGuests,
+		totalRevenue
+	] = await c.var.prisma.$transaction([
+		c.var.prisma.store.count({ where: { unlisted: false } }),
+		c.var.prisma.order.count({ where: { store: { unlisted: false } } }),
+		c.var.prisma.product.count({ where: { store: { unlisted: false } } }),
+		c.var.prisma.user.count({ where: { isAnonymous: false } }),
+		c.var.prisma.user.count({ where: { isAnonymous: true } }),
+		c.var.prisma.order.aggregate({
+			where: {
+				store: { unlisted: false },
+				status: 'Completed'
+			},
+			_sum: { total: true }
+		})
+	]);
 
 	return {
 		totalStores,
 		totalOrders,
 		totalProducts,
 		totalUsers,
+		totalGuests,
 		totalRevenue: totalRevenue._sum.total
 	};
 };

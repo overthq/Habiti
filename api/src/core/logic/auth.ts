@@ -9,7 +9,7 @@ import { env } from '../../config/env';
 import { LogicError, LogicErrorCode } from './errors';
 import { runSerializable } from '../../utils/prisma';
 import { timingSafeEqualString } from '../../utils/timingSafe';
-import type { AppEnv } from '../../types/hono';
+import type { AppEnv, AuthPayload } from '../../types/hono';
 
 const sha256 = (input: string) =>
 	crypto.createHash('sha256').update(input).digest('hex');
@@ -100,6 +100,18 @@ export const generateAccessToken = async ({
 	return jwt.sign(claims, env.JWT_SECRET, { expiresIn: '10m' });
 };
 
+export const generateStoreAccessToken = (auth: AuthPayload, storeId: string) =>
+	generateAccessToken({
+		owner: {
+			id: auth.id,
+			name: auth.name,
+			email: auth.email,
+			isAnonymous: auth.anonymous
+		},
+		sessionId: auth.sessionId,
+		storeId
+	});
+
 interface SessionMetadata {
 	userAgent?: string | undefined;
 	ipAddress?: string | undefined;
@@ -170,6 +182,10 @@ export const revokeRefreshToken = async (c: Context<AppEnv>, token: string) => {
 	}
 };
 
+// A browser that navigates away mid-refresh never gets the new cookie and
+// presents the old one again, so a token stays usable briefly after rotation.
+const REFRESH_REUSE_GRACE_MS = 10_000;
+
 export const rotateRefreshToken = async (
 	c: Context<AppEnv>,
 	token: string,
@@ -222,7 +238,10 @@ export const rotateRefreshToken = async (
 			}
 		}
 
-		if (stored.revoked) {
+		if (
+			stored.revoked &&
+			Date.now() - stored.updatedAt.getTime() > REFRESH_REUSE_GRACE_MS
+		) {
 			// RFC 6819 — presenting a previously-rotated token is the canonical
 			// signal that an attacker stole the cookie. Kill the session.
 			await tx.session.update({
@@ -243,10 +262,12 @@ export const rotateRefreshToken = async (
 		}
 
 		// Mark the old token revoked first.
-		await tx.refreshToken.update({
-			where: { id: stored.id },
-			data: { revoked: true }
-		});
+		if (!stored.revoked) {
+			await tx.refreshToken.update({
+				where: { id: stored.id },
+				data: { revoked: true }
+			});
+		}
 
 		// Issue the replacement under the same session.
 		const newId = crypto.randomUUID();
@@ -564,12 +585,12 @@ export const rotateAdminRefreshToken = async (
 
 // Utilities
 
-const generateCode = () => {
+export const generateCode = () => {
 	return Array.from(crypto.randomBytes(6))
 		.map(byte => byte % 10)
 		.join('');
 };
 
-const getEmailCacheKey = (email: string) => {
+export const getEmailCacheKey = (email: string) => {
 	return `email-${email}`;
 };

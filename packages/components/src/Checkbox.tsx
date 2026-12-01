@@ -19,6 +19,8 @@ const Checkbox: React.FC<CheckBoxProps> = ({ active, onPress }) => {
 	return (
 		<Pressable
 			onPress={() => onPress(!active)}
+			accessibilityRole='checkbox'
+			accessibilityState={{ checked: !!active }}
 			style={[
 				styles.square,
 				{

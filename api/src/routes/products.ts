@@ -3,7 +3,11 @@ import { zValidator } from '@hono/zod-validator';
 
 import type { AppEnv } from '../types/hono';
 import { zodHook } from '../utils/validation';
-import { authenticate, optionalAuth } from '../middleware/auth';
+import {
+	authenticate,
+	optionalAuth,
+	requireFullAccount
+} from '../middleware/auth';
 import * as ProductLogic from '../core/logic/products';
 import * as Schemas from '../core/validations/rest';
 
@@ -25,6 +29,7 @@ products.get('/:id/reviews', optionalAuth, async c => {
 products.post(
 	'/:id/reviews',
 	authenticate,
+	requireFullAccount,
 	zValidator('json', Schemas.createReviewBodySchema, zodHook),
 	async c => {
 		const { rating, body } = c.req.valid('json');

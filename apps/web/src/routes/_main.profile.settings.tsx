@@ -1,4 +1,6 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { isAxiosError } from 'axios';
+import React from 'react';
 import SignInPrompt from '@/components/SignInPrompt';
 import {
 	AlertDialog,
@@ -12,16 +14,27 @@ import {
 	AlertDialogTrigger
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger
+} from '@/components/ui/dialog';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import {
+	useConfirmUpdateEmailMutation,
 	useDeleteCardMutation,
 	useDeleteCurrentUserMutation,
-	useUpdateCurrentUserMutation
+	useResendUpdateEmailCodeMutation,
+	useUpdateCurrentUserMutation,
+	useUpdateEmailMutation
 } from '@/data/mutations';
 import { useCardsQuery, useCurrentUserQuery } from '@/data/queries';
-import type { User } from '@/data/types';
+import type { CurrentUser, UpdateEmailResponse } from '@habiti/data';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { Controller, useForm } from 'react-hook-form';
@@ -33,12 +46,11 @@ export const Route = createFileRoute('/_main/profile/settings')({
 });
 
 const profileFormSchema = z.object({
-	name: z.string(),
-	email: z.string().email()
+	name: z.string()
 });
 
 interface AccountTabProps {
-	user: User;
+	user: CurrentUser;
 }
 
 const AccountTab: React.FC<AccountTabProps> = ({ user }) => {
@@ -48,8 +60,7 @@ const AccountTab: React.FC<AccountTabProps> = ({ user }) => {
 	const form = useForm<z.infer<typeof profileFormSchema>>({
 		resolver: zodResolver(profileFormSchema),
 		defaultValues: {
-			name: user.name,
-			email: user.email
+			name: user.name
 		}
 	});
 
@@ -63,7 +74,7 @@ const AccountTab: React.FC<AccountTabProps> = ({ user }) => {
 
 	return (
 		<div>
-			<h2 className='font-medium my-4'>Your Profile</h2>
+			<h2 className='font-medium my-4'>Your profile</h2>
 
 			<form onSubmit={form.handleSubmit(onSubmit)}>
 				<Controller
@@ -71,9 +82,10 @@ const AccountTab: React.FC<AccountTabProps> = ({ user }) => {
 					control={form.control}
 					render={({ field, fieldState }) => (
 						<Field data-invalid={fieldState.invalid}>
-							<FieldLabel>Name</FieldLabel>
+							<FieldLabel htmlFor='name'>Name</FieldLabel>
 							<Input
 								{...field}
+								id='name'
 								aria-invalid={fieldState.invalid}
 								autoComplete='off'
 							/>
@@ -89,12 +101,23 @@ const AccountTab: React.FC<AccountTabProps> = ({ user }) => {
 
 			<Separator className='my-4' />
 
+			<h2 className='font-medium mb-1'>Email</h2>
+
+			<div className='flex items-center justify-between gap-4'>
+				<p className='truncate text-muted-foreground'>
+					{user.email ?? 'No email added'}
+				</p>
+				<UpdateEmailDialog currentEmail={user.email} />
+			</div>
+
+			<Separator className='my-4' />
+
 			<PaymentsTab />
 
 			<Separator className='my-4' />
 
 			<div className='space-y-2'>
-				<h2 className='font-medium'>Delete Account</h2>
+				<h2 className='font-medium'>Delete account</h2>
 
 				<p className='text-sm text-muted-foreground mb-3'>
 					Deleting your account will also delete any data associated, including
@@ -107,7 +130,7 @@ const AccountTab: React.FC<AccountTabProps> = ({ user }) => {
 					</AlertDialogTrigger>
 					<AlertDialogContent>
 						<AlertDialogHeader>
-							<AlertDialogTitle>Delete Account</AlertDialogTitle>
+							<AlertDialogTitle>Delete account</AlertDialogTitle>
 							<AlertDialogDescription>
 								Are you sure you want to delete your account? This action cannot
 								be undone.
@@ -126,6 +149,184 @@ const AccountTab: React.FC<AccountTabProps> = ({ user }) => {
 	);
 };
 
+interface UpdateEmailDialogProps {
+	currentEmail: string | null;
+}
+
+const UpdateEmailDialog: React.FC<UpdateEmailDialogProps> = ({
+	currentEmail
+}) => {
+	const [open, setOpen] = React.useState(false);
+	const [step, setStep] = React.useState<'email' | 'current' | 'new'>('email');
+
+	const updateEmailMutation = useUpdateEmailMutation();
+	const confirmMutation = useConfirmUpdateEmailMutation();
+	const resendMutation = useResendUpdateEmailCodeMutation();
+
+	const emailForm = useForm({
+		resolver: zodResolver(
+			z.object({
+				email: z
+					.string()
+					.email()
+					.refine(email => email !== currentEmail, 'This is already your email')
+			})
+		),
+		defaultValues: { email: '' }
+	});
+	const [code, setCode] = React.useState('');
+	const [codeError, setCodeError] = React.useState<string>();
+
+	const resetCode = () => {
+		setCode('');
+		setCodeError(undefined);
+	};
+
+	const handleOpenChange = (next: boolean) => {
+		setOpen(next);
+		setStep('email');
+		emailForm.reset();
+		resetCode();
+	};
+
+	const handleStep = ({ step: next }: UpdateEmailResponse) => {
+		resetCode();
+
+		if (next === 'done') handleOpenChange(false);
+		else setStep(next);
+	};
+
+	const errorMessage = (error: unknown) =>
+		(isAxiosError(error) && error.response?.data?.message) ||
+		'Something went wrong. Please try again.';
+
+	const handleCodeError = (error: unknown) => {
+		const isGone = isAxiosError(error) && error.response?.status === 410;
+
+		resetCode();
+		setStep(prev => (isGone ? 'email' : prev));
+		if (isGone) emailForm.setError('email', { message: errorMessage(error) });
+		else setCodeError(errorMessage(error));
+	};
+
+	return (
+		<Dialog open={open} onOpenChange={handleOpenChange}>
+			<DialogTrigger asChild>
+				<Button variant='outline'>{currentEmail ? 'Change' : 'Add'}</Button>
+			</DialogTrigger>
+			<DialogContent className='sm:max-w-[425px]'>
+				{step === 'email' ? (
+					<>
+						<DialogHeader>
+							<DialogTitle>
+								{currentEmail ? 'Change your email' : 'Add an email'}
+							</DialogTitle>
+							<DialogDescription>
+								We will send a code to confirm it is yours.
+							</DialogDescription>
+						</DialogHeader>
+						<form
+							className='grid gap-4'
+							onSubmit={emailForm.handleSubmit(data =>
+								updateEmailMutation.mutate(data, {
+									onSuccess: handleStep,
+									onError: error =>
+										emailForm.setError('email', {
+											message: errorMessage(error)
+										})
+								})
+							)}
+						>
+							<Controller
+								name='email'
+								control={emailForm.control}
+								render={({ field, fieldState }) => (
+									<Field data-invalid={fieldState.invalid}>
+										<FieldLabel htmlFor='new-email'>New email</FieldLabel>
+										<Input
+											{...field}
+											id='new-email'
+											type='email'
+											autoComplete='email'
+											aria-invalid={fieldState.invalid}
+										/>
+										{fieldState.invalid && (
+											<FieldError errors={[fieldState.error]} />
+										)}
+									</Field>
+								)}
+							/>
+							<Button type='submit' disabled={updateEmailMutation.isPending}>
+								Continue
+							</Button>
+						</form>
+					</>
+				) : (
+					<>
+						<DialogHeader>
+							<DialogTitle>
+								{step === 'current' ? 'Confirm it’s you' : 'Confirm new email'}
+							</DialogTitle>
+							<DialogDescription>
+								We sent a code to{' '}
+								{step === 'current'
+									? currentEmail
+									: emailForm.getValues('email')}
+							</DialogDescription>
+						</DialogHeader>
+						<form
+							className='grid gap-4'
+							onSubmit={event => {
+								event.preventDefault();
+								confirmMutation.mutate(
+									{ code },
+									{ onSuccess: handleStep, onError: handleCodeError }
+								);
+							}}
+						>
+							<Field data-invalid={!!codeError}>
+								<FieldLabel htmlFor='email-code'>Verification code</FieldLabel>
+								<Input
+									id='email-code'
+									value={code}
+									onChange={event => setCode(event.target.value)}
+									inputMode='numeric'
+									autoComplete='one-time-code'
+									maxLength={6}
+									placeholder='000000'
+									aria-invalid={!!codeError}
+								/>
+								{codeError && <FieldError>{codeError}</FieldError>}
+							</Field>
+							<Button type='submit' disabled={confirmMutation.isPending}>
+								Confirm
+							</Button>
+							<Button
+								type='button'
+								variant='ghost'
+								disabled={resendMutation.isPending}
+								onClick={() =>
+									resendMutation.mutate(undefined, { onError: handleCodeError })
+								}
+							>
+								Resend code
+							</Button>
+							{step === 'current' && (
+								<Link
+									to='/support'
+									className='text-center text-sm text-muted-foreground underline'
+								>
+									Can’t access this email?
+								</Link>
+							)}
+						</form>
+					</>
+				)}
+			</DialogContent>
+		</Dialog>
+	);
+};
+
 const PaymentsTab = () => {
 	const { isLoading, data } = useCardsQuery();
 	const deleteCardMutation = useDeleteCardMutation();
@@ -140,7 +341,7 @@ const PaymentsTab = () => {
 
 	return (
 		<div>
-			<h2 className='font-medium mt-4 mb-1'>Payment Methods</h2>
+			<h2 className='font-medium mt-4 mb-1'>Payment methods</h2>
 
 			<p className='text-sm text-muted-foreground mb-4'>
 				Your payment methods are stored securely by Paystack.
@@ -165,6 +366,7 @@ const PaymentsTab = () => {
 						onClick={() => handleDeleteCard(card.id)}
 						variant='outline'
 						size='icon'
+						aria-label={`Remove card ending ${card.last4}`}
 					>
 						<Trash2Icon />
 					</Button>
@@ -196,7 +398,7 @@ function SettingsPage() {
 	}
 
 	return (
-		<div className='max-w-3xl mx-auto'>
+		<div className='max-w-xl'>
 			<h1 className='text-2xl font-medium mb-4'>Settings</h1>
 
 			<AccountTab user={data.user} />

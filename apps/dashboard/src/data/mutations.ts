@@ -11,49 +11,49 @@ import * as SecureStore from 'expo-secure-store';
 import useStore from '../state';
 import { AppStackParamList } from '../navigation/types';
 import {
-	updateCurrentStore,
-	deleteProduct,
-	createProduct,
-	deleteStore,
-	updateProduct,
-	createPayout,
-	createPayoutAccount,
-	deletePayoutAccount,
+	createCurrentStoreAddress,
+	createCurrentStoreCategory,
+	createCurrentStorePayout,
+	createCurrentStorePayoutAccount,
+	createCurrentStoreProduct,
 	createStore,
+	deleteCurrentStoreAddress,
+	deleteCurrentStoreCategory,
+	deleteCurrentStorePayoutAccount,
+	deleteCurrentStoreProduct,
+	deleteCurrentUser,
+	deleteStore,
+	PushTokenType,
+	saveUserPushToken,
 	switchStore,
-	createProductCategory,
-	updateOrder,
-	deleteProductCategory,
-	updateProductCategory,
-	updateProductCategories,
-	verifyBankAccount,
-	createAddress,
-	updateAddress,
-	deleteAddress,
-	deleteAccount,
+	updateCurrentStore,
+	updateCurrentStoreAddress,
+	updateCurrentStoreCategory,
+	updateCurrentStoreOrder,
+	updateCurrentStoreProduct,
+	updateCurrentStoreProductCategories,
+	confirmUpdateEmail,
+	resendUpdateEmailCode,
 	updateCurrentUser,
-	savePushToken
-} from './requests';
+	updateEmail,
+	verifyCurrentStoreBankAccount,
+	type AddressBody,
+	type CategoryBody,
+	type CreatePayoutAccountBody,
+	type CreatePayoutBody,
+	type CreateProductBody,
+	type CreateStoreBody,
+	type UpdateCurrentUserBody,
+	type UpdateOrderBody,
+	type UpdateProductBody,
+	type UpdateProductCategoriesBody,
+	type UpdateStoreBody,
+	type VerifyBankAccountBody
+} from '@habiti/data';
 import { requestPushPermission } from '../utils/notifications';
-import { performLogout } from '../utils/refreshManager';
-import { ACCOUNT_CREATION_ENABLED } from '../utils/constants';
-import env from '../../env';
-import {
-	CreatePayoutBody,
-	CreatePayoutAccountBody,
-	CreateProductBody,
-	CreateProductCategoryBody,
-	CreateStoreBody,
-	CreateAddressBody,
-	UpdateCurrentStoreBody,
-	UpdateCurrentUserBody,
-	UpdateOrderArgs,
-	UpdateProductArgs,
-	UpdateProductCategoriesArgs,
-	UpdateProductCategoryArgs,
-	UpdateAddressArgs,
-	VerifyBankAccountBody
-} from './types';
+import { activateStore, endSession, performLogout } from '../lib/auth';
+import { ACCOUNT_CREATION_ENABLED } from '../lib/features';
+import env from '../lib/env';
 import { Alert } from 'react-native';
 
 interface RegisterArgs {
@@ -179,7 +179,10 @@ export const useVerifyCodeMutation = () => {
 			requestPushPermission()
 				.then(pushToken => {
 					if (pushToken) {
-						savePushToken({ token: pushToken, type: 'Merchant' });
+						saveUserPushToken({
+							token: pushToken,
+							type: PushTokenType.Merchant
+						});
 					}
 				})
 				.catch(err => console.warn('Push token registration failed:', err));
@@ -239,7 +242,10 @@ export const useAppleSignInMutation = () => {
 			requestPushPermission()
 				.then(pushToken => {
 					if (pushToken) {
-						savePushToken({ token: pushToken, type: 'Merchant' });
+						saveUserPushToken({
+							token: pushToken,
+							type: PushTokenType.Merchant
+						});
 					}
 				})
 				.catch(err => console.warn('Push token registration failed:', err));
@@ -270,7 +276,7 @@ export const useUpdateCurrentStoreMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (body: UpdateCurrentStoreBody) => updateCurrentStore(body),
+		mutationFn: (body: UpdateStoreBody) => updateCurrentStore(body),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ['stores', 'current'] });
 		}
@@ -288,14 +294,35 @@ export const useUpdateCurrentUserMutation = () => {
 	});
 };
 
+export const useUpdateEmailMutation = () =>
+	useMutation({ mutationFn: updateEmail });
+
+export const useConfirmUpdateEmailMutation = () => {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: confirmUpdateEmail,
+		onSuccess: ({ step }) => {
+			if (step === 'done') {
+				return queryClient.invalidateQueries({
+					queryKey: ['users', 'current']
+				});
+			}
+		}
+	});
+};
+
+export const useResendUpdateEmailCodeMutation = () =>
+	useMutation({ mutationFn: resendUpdateEmailCode });
+
 export const useEditProfileMutation = useUpdateCurrentUserMutation;
 
 export const useUpdateProductMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (args: UpdateProductArgs) => {
-			return updateProduct(args.productId, args.body);
+		mutationFn: (args: { productId: string; body: UpdateProductBody }) => {
+			return updateCurrentStoreProduct(args.productId, args.body);
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({
@@ -309,7 +336,7 @@ export const useCreateProductMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (input: CreateProductBody) => createProduct(input),
+		mutationFn: (input: CreateProductBody) => createCurrentStoreProduct(input),
 		onSuccess: () => {
 			queryClient.invalidateQueries({
 				queryKey: ['stores', 'current', 'products']
@@ -322,8 +349,8 @@ export const useUpdateOrderMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (args: UpdateOrderArgs) => {
-			return updateOrder(args.orderId, args.body);
+		mutationFn: (args: { orderId: string; body: UpdateOrderBody }) => {
+			return updateCurrentStoreOrder(args.orderId, args.body);
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({
@@ -340,7 +367,7 @@ export const useDeleteProductMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (productId: string) => deleteProduct(productId),
+		mutationFn: (productId: string) => deleteCurrentStoreProduct(productId),
 		onSuccess: () => {
 			queryClient.invalidateQueries({
 				queryKey: ['stores', 'current', 'products']
@@ -353,8 +380,8 @@ export const useCreateProductCategoryMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (body: CreateProductCategoryBody) => {
-			return createProductCategory(body);
+		mutationFn: (body: CategoryBody) => {
+			return createCurrentStoreCategory(body);
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({
@@ -364,24 +391,40 @@ export const useCreateProductCategoryMutation = () => {
 	});
 };
 
-export const useCreateStoreMutation = () => {
-	const queryClient = useQueryClient();
-	const { logIn, setPreference } = useStore(
-		useShallow(state => ({
-			logIn: state.logIn,
-			setPreference: state.setPreference
-		}))
-	);
-
+export const useSwitchStoreMutation = () => {
 	return useMutation({
-		mutationFn: (body: CreateStoreBody) => createStore(body),
-		onSuccess: async ({ store }) => {
-			const { accessToken } = await switchStore(store.id);
-			logIn(accessToken);
-			setPreference({ activeStore: store.id });
-			queryClient.invalidateQueries({
-				queryKey: ['stores']
-			});
+		mutationFn: (storeId: string) => switchStore(storeId),
+		onSuccess: ({ accessToken }, storeId) => {
+			activateStore(storeId, accessToken);
+		},
+		onError: () => {
+			Alert.alert(
+				'Unable to switch store',
+				'An error occurred while trying to open this store'
+			);
+		}
+	});
+};
+
+export const useCreateStoreMutation = () => {
+	return useMutation({
+		mutationFn: async (body: CreateStoreBody) => {
+			const { store, accessToken } = await createStore(body);
+
+			// Older API deployments don't return a token from store creation.
+			return {
+				store,
+				accessToken: accessToken ?? (await switchStore(store.id)).accessToken
+			};
+		},
+		onSuccess: ({ store, accessToken }) => {
+			activateStore(store.id, accessToken);
+		},
+		onError: () => {
+			Alert.alert(
+				'Unable to create store',
+				'An error occurred while trying to create your store'
+			);
 		}
 	});
 };
@@ -403,8 +446,8 @@ export const useUpdateProductCategoryMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (args: UpdateProductCategoryArgs) => {
-			return updateProductCategory(args.categoryId, args.body);
+		mutationFn: (args: { categoryId: string; body: CategoryBody }) => {
+			return updateCurrentStoreCategory(args.categoryId, args.body);
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({
@@ -418,7 +461,7 @@ export const useDeleteProductCategoryMutation = (categoryId: string) => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: () => deleteProductCategory(categoryId),
+		mutationFn: () => deleteCurrentStoreCategory(categoryId),
 		onSuccess: () => {
 			queryClient.invalidateQueries({
 				queryKey: ['stores', 'current', 'categories']
@@ -431,8 +474,11 @@ export const useUpdateProductCategoriesMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (args: UpdateProductCategoriesArgs) => {
-			return updateProductCategories(args.productId, args.body);
+		mutationFn: (args: {
+			productId: string;
+			body: UpdateProductCategoriesBody;
+		}) => {
+			return updateCurrentStoreProductCategories(args.productId, args.body);
 		},
 		onSuccess: ({ product }) => {
 			queryClient.invalidateQueries({
@@ -446,7 +492,7 @@ export const useCreatePayoutMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (body: CreatePayoutBody) => createPayout(body),
+		mutationFn: (body: CreatePayoutBody) => createCurrentStorePayout(body),
 		onSuccess: () => {
 			queryClient.invalidateQueries({
 				queryKey: ['stores', 'current', 'transactions']
@@ -460,7 +506,8 @@ export const useCreatePayoutMutation = () => {
 
 export const useVerifyBankAccountMutation = () => {
 	return useMutation({
-		mutationFn: (body: VerifyBankAccountBody) => verifyBankAccount(body)
+		mutationFn: (body: VerifyBankAccountBody) =>
+			verifyCurrentStoreBankAccount(body)
 	});
 };
 
@@ -475,7 +522,8 @@ export const useCreatePayoutAccountMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (body: CreatePayoutAccountBody) => createPayoutAccount(body),
+		mutationFn: (body: CreatePayoutAccountBody) =>
+			createCurrentStorePayoutAccount(body),
 		onSuccess: () => invalidatePayoutAccounts(queryClient)
 	});
 };
@@ -485,7 +533,7 @@ export const useDeletePayoutAccountMutation = () => {
 
 	return useMutation({
 		mutationFn: (payoutAccountId: string) =>
-			deletePayoutAccount(payoutAccountId),
+			deleteCurrentStorePayoutAccount(payoutAccountId),
 		onSuccess: () => invalidatePayoutAccounts(queryClient)
 	});
 };
@@ -494,7 +542,7 @@ export const useCreateAddressMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (body: CreateAddressBody) => createAddress(body),
+		mutationFn: (body: AddressBody) => createCurrentStoreAddress(body),
 		onSuccess: () => {
 			queryClient.invalidateQueries({
 				queryKey: ['stores', 'current', 'addresses']
@@ -507,8 +555,8 @@ export const useUpdateAddressMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (args: UpdateAddressArgs) => {
-			return updateAddress(args.addressId, args.body);
+		mutationFn: (args: { addressId: string; body: AddressBody }) => {
+			return updateCurrentStoreAddress(args.addressId, args.body);
 		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({
@@ -522,7 +570,7 @@ export const useDeleteAddressMutation = (addressId: string) => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: () => deleteAddress(addressId),
+		mutationFn: () => deleteCurrentStoreAddress(addressId),
 		onSuccess: () => {
 			queryClient.invalidateQueries({
 				queryKey: ['stores', 'current', 'addresses']
@@ -532,26 +580,12 @@ export const useDeleteAddressMutation = (addressId: string) => {
 };
 
 export const useLogoutMutation = () => {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		mutationFn: performLogout,
-		onSettled: () => {
-			queryClient.removeQueries({
-				predicate: query => query.queryKey[0] !== 'auth'
-			});
-		}
-	});
+	return useMutation({ mutationFn: performLogout });
 };
 
 export const useDeleteAccountMutation = () => {
-	const logOut = useStore(useShallow(state => state.logOut));
-
 	return useMutation({
-		mutationFn: () => deleteAccount(),
-		onSuccess: async () => {
-			await SecureStore.deleteItemAsync('refreshToken');
-			logOut();
-		}
+		mutationFn: () => deleteCurrentUser(),
+		onSuccess: endSession
 	});
 };

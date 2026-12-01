@@ -12,8 +12,6 @@ const envSchema = z.object({
 	CLOUDINARY_API_SECRET: z.string(),
 	SENTRY_DSN: z.string().optional(),
 	APPLE_CLIENT_ID: z.string().optional(),
-	APPLE_CLIENT_SECRET: z.string().optional(),
-	APPLE_REDIRECT_URI: z.string().optional(),
 	APPLE_BUNDLE_IDS: z
 		.string()
 		.default(
@@ -27,11 +25,16 @@ const envSchema = z.object({
 			].join(',')
 		),
 	PAYSTACK_SECRET_KEY: z.string(),
+	PAYSTACK_BASE_URL: z.string().default('https://api.paystack.co'),
 	REDIS_URL: z.string().optional(),
 	REDIS_TLS_URL: z.string().optional(),
 	DATABASE_URL: z.string().optional(),
 	TEST_ACCOUNT_EMAIL: z.string().optional(),
 	TEST_ACCOUNT_OTP: z.string().optional(),
+	RATE_LIMIT_DISABLED: z
+		.enum(['true', 'false'])
+		.default('false')
+		.transform(v => v === 'true'),
 	LOG_LEVEL: z
 		.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal'])
 		.default('info'),
@@ -45,3 +48,7 @@ const envSchema = z.object({
 });
 
 export const env = envSchema.parse(Bun.env);
+
+if (env.NODE_ENV === 'production' && env.RATE_LIMIT_DISABLED) {
+	throw new Error('RATE_LIMIT_DISABLED cannot be used in production');
+}

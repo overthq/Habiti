@@ -5,7 +5,7 @@ import {
 	Avatar,
 	FormInput,
 	PillButton,
-	Screen,
+	ScrollableScreen,
 	Spacer,
 	Typography
 } from '@habiti/components';
@@ -14,9 +14,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { HeaderButton } from '@react-navigation/elements';
 
 import { useCurrentStoreQuery } from '../data/queries';
-import { uploadImage } from '../data/requests';
+import { uploadImage } from '../utils/images';
 import { useUpdateCurrentStoreMutation } from '../data/mutations';
-import { Store } from '../data/types';
+import type { StoreDetail } from '@habiti/data';
 
 const EditStore = () => {
 	const { isFetching, data } = useCurrentStoreQuery();
@@ -34,12 +34,13 @@ interface EditStoreFormData {
 	website: string;
 	twitter: string;
 	instagram: string;
+	whatsapp: string;
 	imageUrl: string;
 	imagePublicId: string;
 }
 
 interface EditStoreMainProps {
-	store: Store;
+	store: StoreDetail;
 }
 
 const EditStoreMain: React.FC<EditStoreMainProps> = ({ store }) => {
@@ -55,6 +56,7 @@ const EditStoreMain: React.FC<EditStoreMainProps> = ({ store }) => {
 			website: store.website ?? '',
 			twitter: store.twitter ?? '',
 			instagram: store.instagram ?? '',
+			whatsapp: store.whatsapp ? `+${store.whatsapp}` : '',
 			imageUrl: '',
 			imagePublicId: ''
 		}
@@ -118,7 +120,7 @@ const EditStoreMain: React.FC<EditStoreMainProps> = ({ store }) => {
 	}, [setOptions, formMethods, onSubmit, updateStoreMutation.isPending]);
 
 	return (
-		<Screen>
+		<ScrollableScreen withToolbar>
 			<Spacer y={16} />
 			<View style={styles.avatarSection}>
 				<Avatar uri={imagePreview} size={96} fallbackText={store.name} />
@@ -158,6 +160,22 @@ const EditStoreMain: React.FC<EditStoreMainProps> = ({ store }) => {
 			<Spacer y={8} />
 
 			<FormInput
+				name='whatsapp'
+				label='WhatsApp number'
+				placeholder='0801 234 5678'
+				keyboardType='phone-pad'
+				control={formMethods.control}
+			/>
+
+			<Spacer y={4} />
+
+			<Typography size='small' variant='secondary'>
+				Visible to shoppers, so they can message you on WhatsApp.
+			</Typography>
+
+			<Spacer y={8} />
+
+			<FormInput
 				name='description'
 				label='Description'
 				style={{ height: 80 }}
@@ -165,7 +183,7 @@ const EditStoreMain: React.FC<EditStoreMainProps> = ({ store }) => {
 				textArea
 				control={formMethods.control}
 			/>
-		</Screen>
+		</ScrollableScreen>
 	);
 };
 

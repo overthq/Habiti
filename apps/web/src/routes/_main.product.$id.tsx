@@ -8,7 +8,7 @@ import {
 	useAddToCartMutation,
 	useUpdateCartProductQuantityMutation
 } from '@/data/mutations';
-import type { GetProductResponse, Product as ProductType } from '@/data/types';
+import type { GetProductResponse, ProductDetail } from '@habiti/data';
 import { cn } from '@/lib/utils';
 import {
 	type RecentlyViewedProduct,
@@ -16,15 +16,19 @@ import {
 } from '@/state/recently-viewed-store';
 import Product from '@/components/store/Product';
 import QuantityControl from '@/components/QuantityControl';
-import { getProduct } from '@/data/requests';
+import Rail from '@/components/Rail';
+import { getProduct } from '@habiti/data';
+import { notFoundOn404 } from '@/lib/utils';
 import { smartAppBannerMeta } from '@/utils/smart-app-banner';
 
 export const Route = createFileRoute('/_main/product/$id')({
 	loader: ({ context, params }) =>
-		context.queryClient.ensureQueryData({
-			queryKey: ['products', params.id],
-			queryFn: () => getProduct(params.id)
-		}),
+		context.queryClient
+			.ensureQueryData({
+				queryKey: ['products', params.id],
+				queryFn: () => getProduct(params.id)
+			})
+			.catch(notFoundOn404),
 	head: ({ params, loaderData }) => {
 		const banner = smartAppBannerMeta(`/product/${params.id}`);
 		const product = loaderData?.product;
@@ -75,8 +79,8 @@ function ProductPage() {
 			product={data.product}
 			viewerContext={data.viewerContext}
 		>
-			<div className='max-w-4xl mx-auto space-y-8'>
-				<div className='flex flex-col md:gap-12 md:flex-row gap-4 w-full'>
+			<div className='space-y-8'>
+				<div className='grid gap-4 md:grid-cols-12 md:gap-12'>
 					<ProductImages />
 					<ProductMeta />
 				</div>
@@ -92,7 +96,7 @@ const ProductImages = () => {
 	const { product } = useProductContext();
 
 	return (
-		<div className='grow w-full'>
+		<div className='min-w-0 md:col-span-7'>
 			<div className='aspect-square rounded-xl w-full overflow-hidden bg-muted'>
 				{product.images.length > 0 && (
 					<img
@@ -151,7 +155,7 @@ const ProductMeta = () => {
 	const { product, quantity, setQuantity } = useProductContext();
 
 	return (
-		<div className='md:max-w-xs w-full'>
+		<div className='md:col-span-5'>
 			<StorePreview />
 
 			<h2 className='text-2xl font-medium mb-1'>{product.name}</h2>
@@ -225,7 +229,7 @@ const ProductButtons = () => {
 };
 
 interface ProductContextType {
-	product: ProductType;
+	product: ProductDetail;
 	cartCommitFetching: boolean;
 	onCartCommit: (buyNow?: boolean) => void;
 	cartCommitDisabled: boolean;
@@ -242,7 +246,7 @@ interface ProductContextProviderProps
 	extends React.PropsWithChildren, GetProductResponse {}
 
 const getRecentProductPayload = (
-	product: ProductType
+	product: ProductDetail
 ): Omit<RecentlyViewedProduct, 'viewedAt'> => ({
 	id: product.id,
 	name: product.name,
@@ -363,7 +367,7 @@ const RelatedProducts: React.FC<RelatedProductsProps> = ({ productId }) => {
 				Related products
 			</h2>
 
-			<div className='flex gap-4 -mx-4 px-4 overflow-x-auto'>
+			<Rail label='Related products' bleed>
 				{data.products.map(product => (
 					<Product
 						key={product.id}
@@ -373,7 +377,7 @@ const RelatedProducts: React.FC<RelatedProductsProps> = ({ productId }) => {
 						imagePath={product.images[0]?.path}
 					/>
 				))}
-			</div>
+			</Rail>
 		</div>
 	);
 };

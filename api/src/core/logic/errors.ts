@@ -30,6 +30,10 @@ export enum LogicErrorCode {
 	InvalidToken = 'InvalidToken',
 	TokenExpired = 'TokenExpired',
 	TokenReused = 'TokenReused',
+	EmailTaken = 'EmailTaken',
+	EmailNotSent = 'EmailNotSent',
+	CodeExpired = 'CodeExpired',
+	EmailUpdateNotFound = 'EmailUpdateNotFound',
 
 	InvalidQuantity = 'InvalidQuantity',
 	NegativeQuantity = 'NegativeQuantity',
@@ -106,6 +110,23 @@ export const logicErrorToApiException = (
 			return new HTTPException(401, { message: 'Token expired' });
 		case LogicErrorCode.TokenReused:
 			return new HTTPException(401, { message: 'Token reused' });
+
+		case LogicErrorCode.EmailTaken:
+			return new HTTPException(409, {
+				message: 'Another account uses this email'
+			});
+		case LogicErrorCode.EmailNotSent:
+			return new HTTPException(502, {
+				message: 'We could not send a code. Please try again.'
+			});
+		case LogicErrorCode.CodeExpired:
+			return new HTTPException(400, {
+				message: 'This code has expired. Request a new one.'
+			});
+		case LogicErrorCode.EmailUpdateNotFound:
+			return new HTTPException(410, {
+				message: 'Please start changing your email again'
+			});
 
 		case LogicErrorCode.InvalidInput:
 		case LogicErrorCode.ValidationFailed:

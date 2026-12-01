@@ -1,22 +1,24 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import React from 'react';
+import { ChevronRight } from 'lucide-react';
 import { formatNaira } from '@/utils/currency';
 
 import { Skeleton } from '@/components/ui/skeleton';
 import { useLandingHighlightsQuery, useOrdersQuery } from '@/data/queries';
 import {
-	type Order,
 	OrderStatus,
-	type Product as ProductType,
-	type Store
-} from '@/data/types';
+	type FeaturedProduct,
+	type StoreWithImage,
+	type UserOrder
+} from '@habiti/data';
 import {
 	useRecentlyViewedStore,
 	type RecentlyViewedProduct
 } from '@/state/recently-viewed-store';
 import { useViewer } from '@/hooks/use-viewer';
 import Product from '@/components/store/Product';
-import { getLandingHighlights } from '@/data/requests';
+import Rail from '@/components/Rail';
+import { getLandingHighlights } from '@habiti/data';
 import { smartAppBannerMeta } from '@/utils/smart-app-banner';
 
 export const Route = createFileRoute('/_main/')({
@@ -81,15 +83,15 @@ const ReadyForPickupSection: React.FC = () => {
 };
 
 interface PickupOrderCardProps {
-	order: Order;
+	order: UserOrder;
 }
 
 const PickupOrderCard: React.FC<PickupOrderCardProps> = ({ order }) => {
 	return (
 		<Link className='block' to='/orders/$id' params={{ id: order.id }}>
-			<div className='p-4 rounded-lg border border-yellow-300 bg-yellow-50 space-y-2'>
+			<div className='p-4 rounded-xl border bg-card transition-colors hover:bg-accent'>
 				<div className='flex gap-4 items-center'>
-					<div className='size-14 rounded-full overflow-hidden bg-muted-foreground/20 shrink-0'>
+					<div className='size-14 rounded-full overflow-hidden bg-muted shrink-0'>
 						{order.store.image && (
 							<img
 								src={order.store.image?.path}
@@ -104,6 +106,7 @@ const PickupOrderCard: React.FC<PickupOrderCardProps> = ({ order }) => {
 							{formatNaira(order.total)}
 						</p>
 					</div>
+					<ChevronRight className='ml-auto size-5 shrink-0 text-muted-foreground' />
 				</div>
 			</div>
 		</Link>
@@ -131,7 +134,7 @@ const Section: React.FC<React.PropsWithChildren<SectionProps>> = ({
 };
 
 interface TrendingStoresSectionProps {
-	stores: Store[];
+	stores: StoreWithImage[];
 	isLoading: boolean;
 }
 
@@ -144,11 +147,11 @@ const TrendingStoresSection: React.FC<TrendingStoresSectionProps> = ({
 			{isLoading ? (
 				<TrendingStoresSkeleton />
 			) : stores.length ? (
-				<div className='flex gap-4 overflow-x-auto'>
+				<Rail label='Trending stores' bleed>
 					{stores.map(store => (
 						<StoreCard key={store.id} store={store} />
 					))}
-				</div>
+				</Rail>
 			) : (
 				<EmptyState message='No stores to show yet. Check back shortly!' />
 			)}
@@ -157,7 +160,7 @@ const TrendingStoresSection: React.FC<TrendingStoresSectionProps> = ({
 };
 
 interface StoreCardProps {
-	store: Store;
+	store: StoreWithImage;
 }
 
 const StoreCard: React.FC<StoreCardProps> = ({ store }) => {
@@ -209,7 +212,7 @@ const TrendingStoresSkeleton = () => (
 );
 
 interface FeaturedProductsSectionProps {
-	products: ProductType[];
+	products: FeaturedProduct[];
 	isLoading: boolean;
 }
 
@@ -222,7 +225,7 @@ const FeaturedProductsSection: React.FC<FeaturedProductsSectionProps> = ({
 			{isLoading ? (
 				<FeaturedProductsSkeleton />
 			) : products.length ? (
-				<div className='flex gap-4 -mx-4 px-4 overflow-x-auto'>
+				<Rail label='Featured products' bleed>
 					{products.map(product => (
 						<Product
 							key={product.id}
@@ -232,7 +235,7 @@ const FeaturedProductsSection: React.FC<FeaturedProductsSectionProps> = ({
 							imagePath={product.images[0]?.path}
 						/>
 					))}
-				</div>
+				</Rail>
 			) : (
 				<EmptyState message='No product highlights yet. Try searching for something specific.' />
 			)}
@@ -265,7 +268,7 @@ const RecentlyViewedSection: React.FC<RecentlyViewedSectionProps> = ({
 	return (
 		<Section title='Recently viewed'>
 			{products.length ? (
-				<div className='flex gap-4 -mx-4 px-4 overflow-x-auto'>
+				<Rail label='Recently viewed' bleed>
 					{products.map(product => (
 						<Product
 							key={product.id}
@@ -275,7 +278,7 @@ const RecentlyViewedSection: React.FC<RecentlyViewedSectionProps> = ({
 							imagePath={product.image ?? undefined}
 						/>
 					))}
-				</div>
+				</Rail>
 			) : (
 				<EmptyState message='You have not viewed any products yet. Explore featured picks to get started.' />
 			)}

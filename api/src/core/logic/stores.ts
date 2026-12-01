@@ -13,6 +13,7 @@ import { OrderFilters, ProductFilters } from '../../utils/queries';
 import { assertStoreScope } from './permissions';
 
 import { LogicError, LogicErrorCode } from './errors';
+import { ProductStatus } from '../../generated/prisma/client';
 
 interface CreateStoreInput {
 	name: string;
@@ -20,6 +21,7 @@ interface CreateStoreInput {
 	website?: string | undefined;
 	twitter?: string | undefined;
 	instagram?: string | undefined;
+	whatsapp?: string | null | undefined;
 }
 
 export const createStore = async (
@@ -30,10 +32,14 @@ export const createStore = async (
 		throw new LogicError(LogicErrorCode.NotAuthenticated);
 	}
 
-	const store = await StoreData.createStore(c.var.prisma, {
-		...(input as StripUndefined<CreateStoreInput>),
-		userId: c.var.auth.id
-	});
+	const store = await StoreData.createStore(
+		c.var.prisma,
+		{
+			...(input as StripUndefined<CreateStoreInput>),
+			userId: c.var.auth.id
+		},
+		c.var.isAdmin
+	);
 
 	c.var.services.analytics.track({
 		event: 'store_created',
@@ -43,7 +49,8 @@ export const createStore = async (
 			storeName: store.name,
 			hasDescription: !!store.description,
 			hasWebsite: !!store.website,
-			hasSocialMedia: !!(store.twitter || store.instagram)
+			hasSocialMedia: !!(store.twitter || store.instagram),
+			hasWhatsapp: !!store.whatsapp
 		},
 		groups: { store: store.id }
 	});
@@ -70,7 +77,8 @@ export const adminCreateStore = async (
 
 	return StoreData.createStore(
 		c.var.prisma,
-		input as StripUndefined<AdminCreateStoreInput>
+		input as StripUndefined<AdminCreateStoreInput>,
+		true
 	);
 };
 
@@ -81,6 +89,7 @@ interface UpdateStoreInput {
 	website?: string | undefined;
 	twitter?: string | undefined;
 	instagram?: string | undefined;
+	whatsapp?: string | null | undefined;
 	unlisted?: boolean | undefined;
 	imageUrl?: string | undefined;
 	imagePublicId?: string | undefined;
@@ -110,7 +119,8 @@ export const updateStore = async (
 	const store = await StoreData.updateStore(
 		c.var.prisma,
 		storeId,
-		updateData as StripUndefined<typeof updateData>
+		updateData as StripUndefined<typeof updateData>,
+		c.var.isAdmin
 	);
 
 	c.var.services.analytics.track({
@@ -128,11 +138,19 @@ export const updateStore = async (
 };
 
 export const getStoreById = async (c: Context<AppEnv>, storeId: string) => {
-	const store = await StoreData.getStoreByIdWithProducts(c.var.prisma, storeId);
+	const storeWithCount = await StoreData.getStoreByIdWithProducts(
+		c.var.prisma,
+		storeId,
+		c.var.isAdmin,
+		c.var.isAdmin ? undefined : { status: ProductStatus.Active }
+	);
 
-	if (!store) {
+	if (!storeWithCount) {
 		throw new LogicError(LogicErrorCode.StoreNotFound);
 	}
+
+	const { _count, ...rest } = storeWithCount;
+	const store = { ...rest, followerCount: _count.followers };
 
 	const storeViewerContext = c.var.auth?.id
 		? await StoreData.getStoreViewerContext(
@@ -395,6 +413,8 @@ export const followStore = async (
 		userId: c.var.auth.id
 	});
 
+	if (c.var.auth.anonymous) return follower;
+
 	const pushTokens = await PushTokenData.getStorePushTokens(
 		c.var.prisma,
 		storeId
@@ -459,6 +479,8 @@ export const unfollowStore = async (
 		userId: c.var.auth.id
 	});
 
+	if (c.var.auth.anonymous) return follower;
+
 	c.var.services.analytics.track({
 		event: 'store_unfollowed',
 		distinctId: c.var.auth.id,
@@ -497,7 +519,12 @@ export const getStoreManagers = async (
 	storeId: string,
 	query: any
 ) => {
-	return StoreData.getStoreManagers(c.var.prisma, storeId, query);
+	return StoreData.getStoreManagers(
+		c.var.prisma,
+		storeId,
+		query,
+		c.var.isAdmin
+	);
 };
 
 export const getStoresByManagerId = async (
@@ -512,7 +539,12 @@ export const getStoreProducts = async (
 	storeId: string,
 	filters?: ProductFilters
 ) => {
-	return StoreData.getStoreProducts(c.var.prisma, storeId, filters);
+	return StoreData.getStoreProducts(
+		c.var.prisma,
+		storeId,
+		c.var.isAdmin,
+		filters
+	);
 };
 
 export const getStoreOrders = async (
@@ -521,7 +553,13 @@ export const getStoreOrders = async (
 	filters?: OrderFilters,
 	options?: { excludePaymentPending?: boolean }
 ) => {
-	return StoreData.getStoreOrders(c.var.prisma, storeId, filters, options);
+	return StoreData.getStoreOrders(
+		c.var.prisma,
+		storeId,
+		c.var.isAdmin,
+		filters,
+		options
+	);
 };
 
 export const getStoreCustomer = async (

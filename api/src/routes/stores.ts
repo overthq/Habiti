@@ -4,21 +4,42 @@ import { HTTPException } from 'hono/http-exception';
 
 import type { AppEnv } from '../types/hono';
 import { zodHook } from '../utils/validation';
-import { authenticate, optionalAuth } from '../middleware/auth';
+import {
+	authenticate,
+	optionalAuth,
+	requireFullAccount
+} from '../middleware/auth';
+import { rateLimit } from '../middleware/rateLimit';
 import { parseNestedQuery, productFiltersSchema } from '../utils/queries';
+import * as AuthLogic from '../core/logic/auth';
 import * as StoreLogic from '../core/logic/stores';
 import * as Schemas from '../core/validations/rest';
+import { ProductStatus } from '../generated/prisma/client';
 
 const stores = new Hono<AppEnv>();
+
+const storeCreationLimiter = rateLimit({
+	prefix: 'stores:create',
+	windowSec: 60 * 60,
+	limit: 5,
+	keyGenerator: c => `user:${c.var.auth?.id}`
+});
 
 stores.post(
 	'/',
 	authenticate,
+	requireFullAccount,
+	storeCreationLimiter,
 	zValidator('json', Schemas.createStoreBodySchema, zodHook),
 	async c => {
 		const body = c.req.valid('json');
 		const store = await StoreLogic.createStore(c, body);
-		return c.json({ store }, 201);
+		const accessToken = await AuthLogic.generateStoreAccessToken(
+			c.var.auth!,
+			store.id
+		);
+
+		return c.json({ store, accessToken }, 201);
 	}
 );
 
@@ -56,11 +77,11 @@ stores.get('/:id', optionalAuth, async c => {
 stores.get('/:id/products', optionalAuth, async c => {
 	const id = c.req.param('id');
 
-	const products = await StoreLogic.getStoreProducts(
-		c,
-		id,
-		productFiltersSchema.parse(parseNestedQuery(c.req.query()))
-	);
+	const filters = productFiltersSchema.parse(parseNestedQuery(c.req.query()));
+	const products = await StoreLogic.getStoreProducts(c, id, {
+		...filters,
+		status: ProductStatus.Active
+	});
 	return c.json({ products });
 });
 

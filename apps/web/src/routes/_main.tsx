@@ -17,7 +17,7 @@ function MainLayout() {
 	return (
 		<div>
 			<MainNavigation />
-			<div className='max-w-6xl mx-auto md:pt-24 pb-18 sm:pb-8 px-4 pt-32'>
+			<div className='max-w-6xl mx-auto md:pt-24 pb-18 sm:pb-8 px-4 pt-36'>
 				<Outlet />
 			</div>
 			<AuthDrawer />

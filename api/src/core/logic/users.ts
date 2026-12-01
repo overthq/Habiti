@@ -1,4 +1,5 @@
 import type { Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 
 import {
 	AccountKind,
@@ -6,6 +7,7 @@ import {
 	Prisma
 } from '../../generated/prisma/client';
 import type { StripUndefined } from '../../utils/objects';
+import { timingSafeEqualString } from '../../utils/timingSafe';
 
 import * as UserData from '../data/users';
 import { getCustomerCredit, moveMoney } from '../data/ledger';
@@ -15,8 +17,9 @@ import * as OrderData from '../data/orders';
 import * as CartData from '../data/carts';
 import * as CardData from '../data/cards';
 import * as SessionData from '../data/sessions';
+import * as Shapes from '../data/shapes';
 
-import { cacheVerificationCode } from './auth';
+import { cacheVerificationCode, generateCode } from './auth';
 import { registerBodySchema } from '../validations/rest';
 import { env } from '../../config/env';
 import type { AppleIdentity } from './apple';
@@ -106,7 +109,7 @@ export const getCurrentUser = (c: Context<AppEnv>) => {
 	if (!c.var.auth) {
 		throw new LogicError(LogicErrorCode.NotAuthenticated);
 	}
-	return UserData.getUserById(c.var.prisma, c.var.auth.id);
+	return UserData.getUserById(c.var.prisma, c.var.auth.id, Shapes.currentUser);
 };
 
 interface UpdateUserInput {
@@ -125,11 +128,20 @@ export const updateUser = async (
 		throw new LogicError(LogicErrorCode.Forbidden);
 	}
 
-	return UserData.updateUser(
+	const changesEmail =
+		rest.email &&
+		(await UserData.getUserByEmail(c.var.prisma, rest.email))?.id !== userId;
+
+	const user = await UserData.updateUser(
 		c.var.prisma,
 		userId,
-		rest as StripUndefined<typeof rest>
+		rest as StripUndefined<typeof rest>,
+		c.var.isAdmin ? Shapes.adminUser : Shapes.currentUser
 	);
+
+	if (changesEmail) await revokeUserSessions(c, userId);
+
+	return user;
 };
 
 export const updateCurrentUser = (
@@ -253,7 +265,7 @@ export const getManagedStores = (c: Context<AppEnv>) => {
 };
 
 export const getUserById = (c: Context<AppEnv>, userId: string) => {
-	return UserData.getUserById(c.var.prisma, userId);
+	return UserData.getUserById(c.var.prisma, userId, Shapes.adminUser);
 };
 
 export const getOrders = (
@@ -334,12 +346,29 @@ export const mergeAnonymousUser = async (
 	});
 };
 
+// Nobody has proven they own a guest's email, so whoever set it loses access
+// once the owner signs in with it.
+export const claimGuestByEmail = async (c: Context<AppEnv>, userId: string) => {
+	await revokeUserSessions(c, userId);
+
+	return UserData.updateUser(
+		c.var.prisma,
+		userId,
+		{ isAnonymous: false },
+		Shapes.currentUser
+	);
+};
+
 export const getAnonymousCaller = async (c: Context<AppEnv>) => {
 	if (!c.var.auth?.id || c.var.isAdmin) {
 		return null;
 	}
 
-	const caller = await UserData.getUserById(c.var.prisma, c.var.auth.id);
+	const caller = await UserData.getUserById(
+		c.var.prisma,
+		c.var.auth.id,
+		Shapes.currentUser
+	);
 	return caller?.isAnonymous ? caller : null;
 };
 
@@ -368,14 +397,18 @@ export const signInWithApple = async (
 	const anonymousCaller = await getAnonymousCaller(c);
 
 	let user = await c.var.prisma.user.findUnique({
-		where: { appleId: identity.appleId }
+		where: { appleId: identity.appleId },
+		select: Shapes.currentUser
 	});
 
 	// Only link by email when Apple attests the address is verified —
 	// otherwise an attacker-controlled Apple ID with someone else's email
 	// could take over their account.
 	if (!user && identity.email && identity.emailVerified) {
-		const byEmail = await UserData.getUserByEmail(c.var.prisma, identity.email);
+		const byEmail = await c.var.prisma.user.findUnique({
+			where: { email: identity.email },
+			omit: { appleId: false }
+		});
 
 		if (byEmail) {
 			if (byEmail.appleId && byEmail.appleId !== identity.appleId) {
@@ -385,9 +418,14 @@ export const signInWithApple = async (
 				);
 			}
 
-			user = await UserData.updateUser(c.var.prisma, byEmail.id, {
-				appleId: identity.appleId
-			});
+			if (byEmail.isAnonymous) await revokeUserSessions(c, byEmail.id);
+
+			user = await UserData.updateUser(
+				c.var.prisma,
+				byEmail.id,
+				{ appleId: identity.appleId, isAnonymous: false },
+				Shapes.currentUser
+			);
 		}
 	}
 
@@ -410,12 +448,17 @@ export const signInWithApple = async (
 	const resolvedName = name?.trim() || '';
 
 	if (anonymousCaller) {
-		return UserData.updateUser(c.var.prisma, anonymousCaller.id, {
-			appleId: identity.appleId,
-			...(email ? { email } : {}),
-			...(resolvedName ? { name: resolvedName } : {}),
-			isAnonymous: false
-		});
+		return UserData.updateUser(
+			c.var.prisma,
+			anonymousCaller.id,
+			{
+				appleId: identity.appleId,
+				...(email ? { email } : {}),
+				...(resolvedName ? { name: resolvedName } : {}),
+				isAnonymous: false
+			},
+			Shapes.currentUser
+		);
 	}
 
 	return UserData.createUser(c.var.prisma, {
@@ -438,14 +481,21 @@ export const revokeCurrentUserSessions = async (c: Context<AppEnv>) => {
 		throw new LogicError(LogicErrorCode.NotAuthenticated);
 	}
 
-	const sessions = await SessionData.getUserSessions(
-		c.var.prisma,
-		c.var.auth.id
-	);
+	await revokeUserSessions(c, c.var.auth.id);
+};
 
-	await SessionData.revokeUserSessions(c.var.prisma, c.var.auth.id);
+const revokeUserSessions = async (
+	c: Context<AppEnv>,
+	userId: string,
+	keepSessionId?: string
+) => {
+	const sessions = await SessionData.getUserSessions(c.var.prisma, userId);
+
+	await SessionData.revokeUserSessions(c.var.prisma, userId, keepSessionId);
 	await Promise.all(
-		sessions.map(s => SessionData.denySession(c.var.redis, s.id))
+		sessions
+			.filter(s => s.id !== keepSessionId)
+			.map(s => SessionData.denySession(c.var.redis, s.id))
 	);
 };
 
@@ -465,4 +515,192 @@ export const revokeCurrentUserSession = async (
 
 	await SessionData.revokeSession(c.var.prisma, sessionId);
 	await SessionData.denySession(c.var.redis, sessionId);
+};
+
+type PendingEmailUpdate = {
+	email: string;
+	step: 'current' | 'new';
+	sentTo: string;
+	code: string;
+	expiresAt: number;
+};
+
+const EMAIL_UPDATE_TTL_SEC = 30 * 60;
+const EMAIL_UPDATE_CODE_TTL_MS = 10 * 60 * 1000;
+const MAX_EMAIL_UPDATE_ATTEMPTS = 5;
+
+export const UPDATE_EMAIL_KEY_PREFIX = 'update-email:';
+
+const emailUpdateKey = (userId: string) =>
+	`${UPDATE_EMAIL_KEY_PREFIX}${userId}`;
+const emailUpdateAttemptsKey = (userId: string) =>
+	`update-email-attempts:${userId}`;
+
+export const startEmailUpdate = async (c: Context<AppEnv>, email: string) => {
+	const user = await getRequiredUser(c);
+	const usesTestAccount =
+		env.TEST_ACCOUNT_EMAIL &&
+		[email, user.email].includes(env.TEST_ACCOUNT_EMAIL);
+
+	if (usesTestAccount) {
+		throw new LogicError(LogicErrorCode.Forbidden);
+	}
+
+	if (await UserData.getUserByEmail(c.var.prisma, email)) {
+		throw new LogicError(LogicErrorCode.EmailTaken);
+	}
+
+	return user.email
+		? sendEmailUpdateCode(c, user.id, {
+				email,
+				step: 'current',
+				sentTo: user.email
+			})
+		: sendEmailUpdateCode(c, user.id, { email, step: 'new', sentTo: email });
+};
+
+export const resendEmailUpdateCode = async (c: Context<AppEnv>) => {
+	const { id } = await getRequiredUser(c);
+
+	return sendEmailUpdateCode(c, id, await getPendingEmailUpdate(c, id));
+};
+
+export const confirmEmailUpdate = async (c: Context<AppEnv>, code: string) => {
+	const user = await getRequiredUser(c);
+	const pending = await getPendingEmailUpdate(c, user.id);
+
+	if (Date.now() > pending.expiresAt) {
+		throw new LogicError(LogicErrorCode.CodeExpired);
+	}
+
+	const attempts = await c.var.redis.incr(emailUpdateAttemptsKey(user.id));
+	await c.var.redis.expire(
+		emailUpdateAttemptsKey(user.id),
+		EMAIL_UPDATE_TTL_SEC
+	);
+
+	if (attempts > MAX_EMAIL_UPDATE_ATTEMPTS) {
+		await c.var.redis.del(emailUpdateKey(user.id));
+		throw new LogicError(LogicErrorCode.EmailUpdateNotFound);
+	}
+
+	if (!timingSafeEqualString(pending.code, code)) {
+		if (attempts === MAX_EMAIL_UPDATE_ATTEMPTS) {
+			await c.var.redis.del(emailUpdateKey(user.id));
+			throw new LogicError(LogicErrorCode.EmailUpdateNotFound);
+		}
+
+		const left = MAX_EMAIL_UPDATE_ATTEMPTS - attempts;
+		throw new HTTPException(400, {
+			message: `Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.`
+		});
+	}
+
+	if (pending.step === 'current') {
+		return sendEmailUpdateCode(c, user.id, {
+			email: pending.email,
+			step: 'new',
+			sentTo: pending.email
+		});
+	}
+
+	await c.var.redis.del(emailUpdateKey(user.id));
+
+	try {
+		await UserData.updateUser(
+			c.var.prisma,
+			user.id,
+			{ email: pending.email },
+			Shapes.currentUser
+		);
+	} catch (error) {
+		if (
+			error instanceof Prisma.PrismaClientKnownRequestError &&
+			error.code === 'P2002'
+		) {
+			throw new LogicError(LogicErrorCode.EmailTaken);
+		}
+
+		throw error;
+	}
+
+	await revokeUserSessions(c, user.id, c.var.auth?.sessionId);
+
+	if (user.email) {
+		void c.var.services.email.sendMail({
+			emailType: EmailType.EmailUpdated,
+			email: user.email
+		});
+	}
+
+	return { step: 'done' as const };
+};
+
+const getRequiredUser = async (c: Context<AppEnv>) => {
+	if (!c.var.auth) {
+		throw new LogicError(LogicErrorCode.NotAuthenticated);
+	}
+
+	const user = await UserData.getUserById(
+		c.var.prisma,
+		c.var.auth.id,
+		Shapes.currentUser
+	);
+
+	if (!user) {
+		throw new LogicError(LogicErrorCode.UserNotFound);
+	}
+
+	return user;
+};
+
+const getPendingEmailUpdate = async (
+	c: Context<AppEnv>,
+	userId: string
+): Promise<PendingEmailUpdate> => {
+	const pending = await c.var.redis.get(emailUpdateKey(userId));
+
+	if (!pending) {
+		throw new LogicError(LogicErrorCode.EmailUpdateNotFound);
+	}
+
+	return JSON.parse(pending);
+};
+
+const sendEmailUpdateCode = async (
+	c: Context<AppEnv>,
+	userId: string,
+	{ email, step, sentTo }: Pick<PendingEmailUpdate, 'email' | 'step' | 'sentTo'>
+) => {
+	const code = generateCode();
+	const sent = await c.var.services.email.sendMail({
+		emailType: EmailType.UpdateEmailCode,
+		email: sentTo,
+		code
+	});
+
+	if (!sent) {
+		throw new LogicError(LogicErrorCode.EmailNotSent);
+	}
+
+	const pending: PendingEmailUpdate = {
+		email,
+		step,
+		sentTo,
+		code,
+		expiresAt: Date.now() + EMAIL_UPDATE_CODE_TTL_MS
+	};
+
+	await c.var.redis.set(emailUpdateKey(userId), JSON.stringify(pending));
+	await c.var.redis.expire(emailUpdateKey(userId), EMAIL_UPDATE_TTL_SEC);
+	await c.var.redis.del(emailUpdateAttemptsKey(userId));
+
+	if (env.NODE_ENV !== 'production') {
+		c.var.logger.info(
+			{ email: sentTo, devOtp: code },
+			'update_email.dev_verification_code'
+		);
+	}
+
+	return { step };
 };

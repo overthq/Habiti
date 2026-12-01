@@ -1,4 +1,5 @@
 import React from 'react';
+import { useIsMutating } from '@tanstack/react-query';
 
 import {
 	useCreateOrderMutation,
@@ -8,15 +9,15 @@ import { useCartQuery } from '@/data/queries';
 
 import { usePreferenceStore } from '@/state/preference-store';
 import useDebounce from '@/hooks/use-debounce';
-import type { Card, Cart, CartProduct, CartViewerContext } from '@/data/types';
+import type { Card, CartDetail, CartItem, GetCartResponse } from '@habiti/data';
 import { useParams } from '@tanstack/react-router';
 import { useAuthStore } from '@/state/auth-store';
 import { useViewer } from '@/hooks/use-viewer';
 
 interface CartContextType {
-	cart: Cart;
+	cart: CartDetail;
 	cards: Card[];
-	products: CartProduct[];
+	products: CartItem[];
 	disabled: boolean;
 	handleSubmit: () => Promise<void>;
 	selectedCard: string | null;
@@ -31,8 +32,8 @@ const CartContext = React.createContext<CartContextType | null>(null);
 
 interface CartProviderProps {
 	children: React.ReactNode;
-	cart: Cart;
-	viewerContext: CartViewerContext | null;
+	cart: CartDetail;
+	viewerContext: GetCartResponse['viewerContext'];
 	isAuthenticated: boolean;
 }
 
@@ -46,6 +47,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({
 		useUpdateCartProductQuantityMutation();
 
 	const createOrderMutation = useCreateOrderMutation();
+	const isCartUpdating = useIsMutating({ mutationKey: ['update-cart'] }) > 0;
 	const { toggleAuthModal } = useAuthStore();
 
 	const { defaultCard, setPreference } = usePreferenceStore();
@@ -72,12 +74,12 @@ export const CartProvider: React.FC<CartProviderProps> = ({
 	const disabled = React.useMemo(() => {
 		return (
 			anyCartProductIsOverQuantity ||
-			updateCartProductQuantityMutation.isPending ||
+			isCartUpdating ||
 			createOrderMutation.isPending ||
 			pendingUpdatesRef.current.size > 0
 		);
 	}, [
-		updateCartProductQuantityMutation.isPending,
+		isCartUpdating,
 		createOrderMutation.isPending,
 		anyCartProductIsOverQuantity
 	]);
@@ -160,7 +162,7 @@ export const CartProvider: React.FC<CartProviderProps> = ({
 
 type AddAction = {
 	type: 'add';
-	product: CartProduct;
+	product: CartItem;
 };
 
 type RemoveAction = {
@@ -176,14 +178,14 @@ type UpdateAction = {
 
 type ResetAction = {
 	type: 'reset';
-	products: CartProduct[];
+	products: CartItem[];
 };
 
 type Action = AddAction | RemoveAction | UpdateAction | ResetAction;
 
-const useCartReducer = (initialState: CartProduct[]) => {
+const useCartReducer = (initialState: CartItem[]) => {
 	const [state, dispatch] = React.useReducer(
-		(state: CartProduct[], action: Action) => {
+		(state: CartItem[], action: Action) => {
 			switch (action.type) {
 				case 'add':
 					return [...state, action.product];
@@ -219,7 +221,7 @@ const CartContextWrapper: React.FC<CartContextWrapperProps> = ({
 }) => {
 	const { id: cartId } = useParams({ strict: false }) as { id: string };
 	const { isSignedIn } = useViewer();
-	const { data, isLoading, error } = useCartQuery(cartId, {
+	const { data, error } = useCartQuery(cartId, {
 		enabled: Boolean(cartId)
 	});
 
@@ -227,14 +229,6 @@ const CartContextWrapper: React.FC<CartContextWrapperProps> = ({
 		return (
 			<div className='flex items-center justify-center min-h-[60vh] text-center px-4 text-destructive'>
 				Unable to load this cart. Please refresh and try again.
-			</div>
-		);
-	}
-
-	if (isLoading || !data) {
-		return (
-			<div className='flex items-center justify-center min-h-[60vh]'>
-				<div className='animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary'></div>
 			</div>
 		);
 	}

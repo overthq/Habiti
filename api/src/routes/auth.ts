@@ -49,7 +49,8 @@ const setRefreshCookie = (c: Context<AppEnv>, token: string) => {
 		httpOnly: true,
 		secure: env.NODE_ENV === 'production',
 		sameSite: 'Strict',
-		path: '/'
+		path: '/',
+		maxAge: 30 * 24 * 60 * 60
 	});
 };
 
@@ -109,18 +110,26 @@ auth.post(
 		// Single-use: a code that has authenticated once must not work again.
 		await AuthLogic.deleteVerificationCode(c, email);
 
-		const user = await UserLogic.getUserByEmail(c, email);
+		const existingUser = await UserLogic.getUserByEmail(c, email);
 
-		if (!user) {
+		if (!existingUser) {
 			throw new LogicError(LogicErrorCode.UserNotFound);
 		}
 
 		// A guest signing in to an account adopts their anonymous data.
 		const anonymousCaller = await UserLogic.getAnonymousCaller(c);
 
-		if (anonymousCaller && anonymousCaller.id !== user.id) {
-			await UserLogic.mergeAnonymousUser(c, anonymousCaller.id, user.id);
+		if (anonymousCaller && anonymousCaller.id !== existingUser.id) {
+			await UserLogic.mergeAnonymousUser(
+				c,
+				anonymousCaller.id,
+				existingUser.id
+			);
 		}
+
+		const user = existingUser.isAnonymous
+			? await UserLogic.claimGuestByEmail(c, existingUser.id)
+			: existingUser;
 
 		const refreshResult = await AuthLogic.generateRefreshToken(
 			c,
@@ -177,79 +186,18 @@ auth.post(
 	optionalAuth,
 	zValidator('json', Schemas.appleSignInBodySchema, zodHook),
 	async c => {
-		const { identityToken, fullName, createIfMissing } = c.req.valid('json');
+		const { identityToken, fullName, createIfMissing, nonce } =
+			c.req.valid('json');
 
-		const identity = await AppleLogic.verifyAppleIdentityToken(identityToken);
+		const identity = await AppleLogic.verifyAppleIdentityToken(
+			identityToken,
+			nonce
+		);
 		const user = await UserLogic.signInWithApple(c, {
 			identity,
 			name: fullName,
 			createIfMissing
 		});
-
-		const refreshResult = await AuthLogic.generateRefreshToken(
-			c,
-			user.id,
-			undefined,
-			sessionMetadata(c)
-		);
-
-		const accessToken = await AuthLogic.generateAccessToken({
-			owner: user,
-			sessionId: refreshResult.sessionId
-		});
-
-		setRefreshCookie(c, refreshResult.token);
-
-		return c.json({
-			accessToken,
-			refreshToken: refreshResult.token,
-			userId: user.id
-		});
-	}
-);
-
-auth.post(
-	'/apple-callback',
-	ipLimiter,
-	zValidator('json', Schemas.appleCallbackBodySchema, zodHook),
-	async c => {
-		if (
-			!env.APPLE_CLIENT_ID ||
-			!env.APPLE_CLIENT_SECRET ||
-			!env.APPLE_REDIRECT_URI
-		) {
-			throw new Error('Apple credentials not specified');
-		}
-
-		const body = c.req.valid('json');
-
-		const response = await fetch('https://appleid.apple.com/auth/token', {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/x-www-form-urlencoded'
-			},
-			body: new URLSearchParams({
-				client_id: env.APPLE_CLIENT_ID,
-				client_secret: env.APPLE_CLIENT_SECRET,
-				code: body.code,
-				grant_type: 'authorization_code',
-				redirect_uri: env.APPLE_REDIRECT_URI
-			})
-		});
-
-		if (!response.ok) {
-			throw new HTTPException(400, { message: 'Apple sign-in failed' });
-		}
-
-		const data = (await response.json()) as { id_token?: unknown };
-
-		if (typeof data.id_token !== 'string') {
-			throw new HTTPException(400, { message: 'Invalid Apple ID token' });
-		}
-
-		// Verified (signature, iss, aud, exp) — not just decoded.
-		const identity = await AppleLogic.verifyAppleIdentityToken(data.id_token);
-		const user = await UserLogic.signInWithApple(c, { identity });
 
 		const refreshResult = await AuthLogic.generateRefreshToken(
 			c,
@@ -321,16 +269,10 @@ auth.post(
 			throw new HTTPException(403, { message: 'Not a manager of this store' });
 		}
 
-		const accessToken = await AuthLogic.generateAccessToken({
-			owner: {
-				id: c.var.auth.id,
-				name: c.var.auth.name,
-				email: c.var.auth.email,
-				isAnonymous: c.var.auth.anonymous
-			},
-			sessionId: c.var.auth.sessionId,
+		const accessToken = await AuthLogic.generateStoreAccessToken(
+			c.var.auth,
 			storeId
-		});
+		);
 
 		return c.json({ accessToken });
 	}

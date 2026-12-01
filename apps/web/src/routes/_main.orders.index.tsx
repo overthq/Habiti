@@ -34,7 +34,7 @@ function OrdersPage() {
 	return (
 		<div>
 			<h1 className='text-2xl font-medium mb-4'>Orders</h1>
-			<div className='grid grid-cols-1 md:grid-cols-2 gap-2'>
+			<div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2'>
 				{data.orders.map(order => (
 					<Link
 						className='block'
@@ -48,13 +48,17 @@ function OrdersPage() {
 							</p>
 							<div className='flex flex-1 justify-between items-center'>
 								<div className='flex gap-4 items-center'>
-									<div className='size-14 rounded-full overflow-hidden bg-muted-foreground/20 flex-shrink-0'>
-										{order.store.image && (
+									<div className='size-14 rounded-full overflow-hidden bg-muted flex items-center justify-center flex-shrink-0'>
+										{order.store.image ? (
 											<img
-												src={order.store.image?.path}
+												src={order.store.image.path}
 												alt={order.store.name}
 												className='size-full object-cover'
 											/>
+										) : (
+											<p className='text-muted-foreground uppercase font-medium text-xl'>
+												{order.store.name.charAt(0)}
+											</p>
 										)}
 									</div>
 									<div>

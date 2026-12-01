@@ -3,7 +3,7 @@ import React from 'react';
 import { useCartsQuery } from '@/data/queries';
 import { useUpdateCartProductQuantityMutation } from '@/data/mutations';
 import { Button } from '@/components/ui/button';
-import type { Cart, CartProduct } from '@/data/types';
+import type { CartItem, UserCart } from '@habiti/data';
 import { formatNaira } from '@/utils/currency';
 import { cn } from '@/lib/utils';
 import useDebounce from '@/hooks/use-debounce';
@@ -16,8 +16,8 @@ export const Route = createFileRoute('/_main/cart')({
 });
 
 interface CartProductItemProps {
-	cart: Cart;
-	cartProduct: CartProduct;
+	cart: UserCart;
+	cartProduct: CartItem;
 	localQuantity: number;
 	onQuantityChange: (productId: string, quantity: number) => void;
 }
@@ -30,8 +30,11 @@ const CartProductItem: React.FC<CartProductItemProps> = ({
 	const isOverQuantity = localQuantity > cartProduct.product.quantity;
 
 	return (
-		<div className='flex items-center gap-2.5 p-2 not-last:border-b'>
-			<div className='size-13 bg-muted rounded flex items-center justify-center overflow-hidden'>
+		<li
+			aria-label={cartProduct.product.name}
+			className='flex items-center gap-4 p-4'
+		>
+			<div className='size-16 bg-muted rounded-lg overflow-hidden shrink-0'>
 				{cartProduct.product.images[0] && (
 					<img
 						src={cartProduct.product.images[0].path}
@@ -42,7 +45,7 @@ const CartProductItem: React.FC<CartProductItemProps> = ({
 				)}
 			</div>
 			<div className='flex-1 min-w-0'>
-				<p className='truncate'>{cartProduct.product.name}</p>
+				<p className='font-medium truncate'>{cartProduct.product.name}</p>
 				<p
 					className={cn(
 						'text-sm text-muted-foreground',
@@ -65,12 +68,12 @@ const CartProductItem: React.FC<CartProductItemProps> = ({
 				}
 				allowDelete
 			/>
-		</div>
+		</li>
 	);
 };
 
 interface CartItemProps {
-	cart: Cart;
+	cart: UserCart;
 }
 
 const CartItem: React.FC<CartItemProps> = ({ cart: initialCart }) => {
@@ -139,8 +142,11 @@ const CartItem: React.FC<CartItemProps> = ({ cart: initialCart }) => {
 	}
 
 	return (
-		<div className='border rounded-lg overflow-hidden'>
-			<div className='flex items-center gap-3 p-4 bg-muted/50 border-b'>
+		<section
+			aria-label={initialCart.store.name}
+			className='rounded-xl border bg-card overflow-hidden'
+		>
+			<div className='flex items-center gap-3 p-4 border-b'>
 				<Link
 					to='/store/$id'
 					params={{ id: initialCart.storeId }}
@@ -177,7 +183,7 @@ const CartItem: React.FC<CartItemProps> = ({ cart: initialCart }) => {
 				</Button>
 			</div>
 
-			<div>
+			<ul className='divide-y'>
 				{visibleProducts.map(cartProduct => (
 					<CartProductItem
 						key={`${cartProduct.cartId}-${cartProduct.productId}`}
@@ -189,13 +195,13 @@ const CartItem: React.FC<CartItemProps> = ({ cart: initialCart }) => {
 						onQuantityChange={handleQuantityChange}
 					/>
 				))}
-			</div>
+			</ul>
 
-			<div className='p-4 bg-muted/30 border-t flex justify-between items-center'>
+			<div className='p-4 border-t flex justify-between items-center'>
 				<p className='text-muted-foreground'>Subtotal</p>
-				<p className='font-medium text-lg'>{formatNaira(localSubtotal)}</p>
+				<p className='font-medium'>{formatNaira(localSubtotal)}</p>
 			</div>
-		</div>
+		</section>
 	);
 };
 
@@ -205,17 +211,13 @@ function CartPage() {
 	const carts = data?.carts;
 
 	if (isCartLoading) {
-		return (
-			<div className='flex items-center justify-center min-h-[60vh]'>
-				<div className='animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary'></div>
-			</div>
-		);
+		return <div />;
 	}
 
 	if (cartError) {
 		return (
 			<div className='flex items-center justify-center min-h-[60vh]'>
-				<div className='text-red-500'>
+				<div className='text-destructive'>
 					Unable to load cart right now. Please try again.
 				</div>
 			</div>
@@ -224,7 +226,7 @@ function CartPage() {
 
 	if (!carts || carts.length === 0) {
 		return (
-			<div className='max-w-3xl mx-auto'>
+			<div>
 				<h1 className='text-2xl font-medium mb-4'>Cart</h1>
 				<div className='flex flex-col items-center justify-center min-h-[60vh] text-center'>
 					<h2 className='text-xl font-medium mb-2'>Your cart is empty</h2>
@@ -240,7 +242,7 @@ function CartPage() {
 	}
 
 	return (
-		<div className='max-w-3xl mx-auto'>
+		<div>
 			<div className='flex items-center justify-between mb-6'>
 				<div>
 					<h1 className='text-2xl font-medium'>Cart</h1>

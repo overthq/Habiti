@@ -1,6 +1,7 @@
 import React from 'react';
 import { themes, useTheme } from '@habiti/components';
 import {
+	getStateFromPath,
 	LinkingOptions,
 	NavigationContainer,
 	PathConfigMap
@@ -41,6 +42,8 @@ import EnterAccountNumber from '../screens/EnterAccountNumber';
 import ConfirmPayoutAccount from '../screens/ConfirmPayoutAccount';
 import Appearance from '../screens/Appearance';
 import ManageAccount from '../screens/ManageAccount';
+import EditProfile from '../screens/EditProfile';
+import UpdateEmail from '../screens/UpdateEmail';
 import Categories from '../screens/Categories';
 import EditStore from '../screens/EditStore';
 import Managers from '../screens/Managers';
@@ -57,7 +60,7 @@ import useStore from '../state';
 import {
 	ACCOUNT_CREATION_ENABLED,
 	STORE_CREATION_ENABLED
-} from '../utils/constants';
+} from '../lib/features';
 
 import {
 	AppStackParamList,
@@ -71,7 +74,7 @@ import {
 } from '../navigation/types';
 import { Linking, Platform } from 'react-native';
 import CustomHeader from '../components/CustomHeader';
-import { navigationRef } from './utils';
+import { navigationRef } from '../lib/navigation';
 import { createSheetScreens } from './Sheets';
 
 const USE_CUSTOM_HEADER = Platform.OS === 'android';
@@ -122,6 +125,10 @@ const linking: LinkingOptions<AppStackParamList> = {
 		screens: {
 			Main: { screens: mainScreens }
 		}
+	},
+	getStateFromPath(path, options) {
+		if (!useStore.getState().activeStore) return undefined;
+		return getStateFromPath(path, options);
 	},
 	async getInitialURL() {
 		const url = await Linking.getInitialURL();
@@ -259,7 +266,8 @@ const ProductsStackNavigator = () => (
 		<ProductsStack.Screen
 			name='ProductsList'
 			component={Products}
-			options={{ headerShown: false }}
+			// Hidden, but names the back button on screens above it.
+			options={{ headerShown: false, title: 'Products' }}
 		/>
 		<ProductsStack.Screen
 			name='Product'
@@ -274,7 +282,7 @@ const OrdersStackNavigator = () => (
 		<OrdersStack.Screen
 			name='OrdersList'
 			component={Orders}
-			options={{ headerShown: false }}
+			options={{ headerShown: false, title: 'Orders' }}
 		/>
 
 		<OrdersStack.Group
@@ -308,7 +316,7 @@ const StoreStackNavigator = () => {
 			<StoreStack.Screen
 				name='StoreHome'
 				component={Store}
-				options={{ headerShown: false }}
+				options={{ headerShown: false, title: 'Store' }}
 			/>
 
 			<StoreStack.Group
@@ -384,7 +392,7 @@ const ProfileStackNavigator = () => (
 		<ProfileStack.Screen
 			name='ProfileHome'
 			component={Profile}
-			options={{ headerShown: false }}
+			options={{ headerShown: false, title: 'Profile' }}
 		/>
 
 		<ProfileStack.Group
@@ -401,6 +409,22 @@ const ProfileStackNavigator = () => (
 				options={{
 					headerBackButtonDisplayMode: 'minimal',
 					headerTitle: 'Manage Account'
+				}}
+			/>
+			<ProfileStack.Screen
+				name='EditProfile'
+				component={EditProfile}
+				options={{
+					headerBackButtonDisplayMode: 'minimal',
+					headerTitle: 'Edit Profile'
+				}}
+			/>
+			<ProfileStack.Screen
+				name='UpdateEmail'
+				component={UpdateEmail}
+				options={{
+					headerBackButtonDisplayMode: 'minimal',
+					headerTitle: 'Email'
 				}}
 			/>
 		</ProfileStack.Group>
@@ -490,12 +514,18 @@ const Routes: React.FC = () => {
 	}, [isUpdatePending]);
 
 	const { theme } = useTheme();
-	const { accessToken, activeStore } = useStore(
+	const { signedIn, activeStore } = useStore(
 		useShallow(state => ({
-			accessToken: state.accessToken,
+			signedIn: state.signedIn,
 			activeStore: state.activeStore
 		}))
 	);
+	const hasHydrated = React.useSyncExternalStore(
+		useStore.persist.onFinishHydration,
+		useStore.persist.hasHydrated
+	);
+
+	if (!hasHydrated) return null;
 
 	return (
 		<NavigationContainer
@@ -505,19 +535,17 @@ const Routes: React.FC = () => {
 		>
 			<StatusBar style={theme.statusBar} />
 			<AppStack.Navigator
+				key={signedIn ? 'authenticated' : 'unauthenticated'}
 				id='AppStack'
 				initialRouteName={
-					accessToken ? (!activeStore ? 'StoreSelect' : 'Main') : 'Landing'
+					signedIn ? (activeStore ? 'Main' : 'StoreSelect') : 'Landing'
 				}
 				screenOptions={{ headerShown: false }}
 			>
-				{accessToken ? (
+				{signedIn ? (
 					<>
-						{activeStore ? (
-							<AppStack.Screen name='Main' component={MainTabNavigator} />
-						) : (
-							<AppStack.Screen name='StoreSelect' component={StoreSelect} />
-						)}
+						<AppStack.Screen name='StoreSelect' component={StoreSelect} />
+						<AppStack.Screen name='Main' component={MainTabNavigator} />
 						<AppStack.Group
 							screenOptions={({ navigation }) => ({
 								presentation: 'modal',

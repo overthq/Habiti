@@ -5,33 +5,34 @@ import { toast } from 'sonner';
 
 import {
 	addToCart,
-	followStore,
-	unfollowStore,
-	authenticate,
-	register,
-	createOrderWithPayment,
+	appleSignIn,
+	confirmUpdateEmail,
+	confirmUserOrderPickup,
 	createStore,
+	deleteCurrentUser,
+	deleteUserCard,
+	followStore,
+	login,
+	register,
+	resendUpdateEmailCode,
+	unfollowStore,
 	updateCartProductQuantity,
 	updateCurrentUser,
+	updateEmail,
 	verifyCode,
-	deleteCurrentUser,
-	completeOrderPayment,
-	confirmPickup,
-	deleteCard,
-	performLogout
-} from './requests';
+	type AddToCartBody,
+	type AppleSignInBody,
+	type CreateOrderBody,
+	type CreateStoreBody,
+	type LoginBody,
+	type RegisterBody,
+	type Store,
+	type UpdateCurrentUserBody,
+	type VerifyCodeBody
+} from '@habiti/data';
 
-import type {
-	AddToCartBody,
-	AuthenticateBody,
-	CreateOrderBody,
-	CreateStoreBody,
-	RegisterBody,
-	Store,
-	UpdateCartProductQuantityBody,
-	UpdateCurrentUserBody,
-	VerifyCodeBody
-} from './types';
+import { completeOrderPayment, createOrderWithPayment } from '@/lib/payments';
+import { performLogout } from './session';
 import { useAuthStore } from '@/state/auth-store';
 
 export const useAddToCartMutation = () => {
@@ -58,15 +59,25 @@ export const useUpdateCartProductQuantityMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (body: UpdateCartProductQuantityBody) => {
-			return updateCartProductQuantity(body);
+		mutationKey: ['update-cart'],
+		mutationFn: (body: {
+			cartId: string;
+			productId: string;
+			quantity: number;
+		}) => {
+			return updateCartProductQuantity(
+				body.cartId,
+				body.productId,
+				body.quantity
+			);
 		},
 		onSuccess: data => {
 			queryClient.invalidateQueries({
-				queryKey: ['carts', data.cartProduct.cartId]
-			});
-			queryClient.invalidateQueries({
 				queryKey: ['products', data.cartProduct.productId]
+			});
+
+			return queryClient.invalidateQueries({
+				queryKey: ['carts', data.cartProduct.cartId]
 			});
 		}
 	});
@@ -94,6 +105,14 @@ export const useUnfollowStoreMutation = () => {
 	});
 };
 
+const toastApiError = (fallback: string) => (error: unknown) => {
+	toast.error(
+		error instanceof AxiosError
+			? (error.response?.data?.message ?? error.message)
+			: fallback
+	);
+};
+
 export const useRegisterMutation = () => {
 	const queryClient = useQueryClient();
 
@@ -101,14 +120,15 @@ export const useRegisterMutation = () => {
 		mutationFn: (input: RegisterBody) => register(input),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ['user'] });
-		}
+		},
+		onError: toastApiError('Could not create your account')
 	});
 };
 
 export const useAuthenticateMutation = () => {
 	return useMutation({
-		mutationFn: (input: AuthenticateBody) => authenticate(input),
-		onSuccess: () => {}
+		mutationFn: (input: LoginBody) => login(input),
+		onError: toastApiError('Could not send a login code')
 	});
 };
 
@@ -123,8 +143,28 @@ export const useVerifyCodeMutation = () => {
 			toggleAuthModal();
 			// The guest's anonymous data was merged into the account
 			// server-side; refetch everything under the new identity.
-			await queryClient.invalidateQueries();
-		}
+			await queryClient.invalidateQueries({
+				predicate: query => query.queryKey[0] !== 'auth'
+			});
+		},
+		onError: toastApiError('Could not verify your code')
+	});
+};
+
+export const useAppleSignInMutation = () => {
+	const queryClient = useQueryClient();
+	const { logIn, toggleAuthModal } = useAuthStore();
+
+	return useMutation({
+		mutationFn: (input: AppleSignInBody) => appleSignIn(input),
+		onSuccess: async ({ accessToken }) => {
+			logIn({ accessToken });
+			toggleAuthModal();
+			await queryClient.invalidateQueries({
+				predicate: query => query.queryKey[0] !== 'auth'
+			});
+		},
+		onError: toastApiError('Sign in with Apple failed')
 	});
 };
 
@@ -133,11 +173,10 @@ export const useLogoutMutation = () => {
 
 	return useMutation({
 		mutationFn: performLogout,
-		onSettled: () => {
-			queryClient.removeQueries({
+		onSettled: () =>
+			queryClient.resetQueries({
 				predicate: query => query.queryKey[0] !== 'auth'
-			});
-		}
+			})
 	});
 };
 
@@ -161,19 +200,52 @@ export const useUpdateCurrentUserMutation = () => {
 	return useMutation({
 		mutationFn: (body: UpdateCurrentUserBody) => updateCurrentUser(body),
 		onSuccess: () => {
-			toast.success('Order created successfully');
+			toast.success('Profile updated');
 		},
 		onError: () => {
-			toast.error('Failed to create order');
+			toast.error('Failed to update profile');
 		}
 	});
 };
 
+export const useUpdateEmailMutation = () =>
+	useMutation({ mutationFn: updateEmail });
+
+export const useConfirmUpdateEmailMutation = () => {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: confirmUpdateEmail,
+		onSuccess: ({ step }) => {
+			if (step !== 'done') return;
+
+			toast.success('Email updated. Other devices were signed out.');
+			return queryClient.invalidateQueries({ queryKey: ['users', 'current'] });
+		}
+	});
+};
+
+export const useResendUpdateEmailCodeMutation = () =>
+	useMutation({
+		mutationFn: resendUpdateEmailCode,
+		onSuccess: () => {
+			toast.success('Code sent');
+		}
+	});
+
 export const useDeleteCurrentUserMutation = () => {
+	const navigate = useNavigate();
+	const queryClient = useQueryClient();
+
 	return useMutation({
 		mutationFn: () => deleteCurrentUser(),
-		onSuccess: () => {
-			toast.success('User deleted successfully');
+		onSuccess: async () => {
+			await performLogout();
+			await queryClient.resetQueries({
+				predicate: query => query.queryKey[0] !== 'auth'
+			});
+			navigate({ to: '/' });
+			toast.success('Your account has been deleted');
 		},
 		onError: () => {
 			toast.error('Failed to delete user');
@@ -199,7 +271,7 @@ export const useConfirmPickupMutation = () => {
 	const queryClient = useQueryClient();
 
 	return useMutation({
-		mutationFn: (orderId: string) => confirmPickup(orderId),
+		mutationFn: (orderId: string) => confirmUserOrderPickup(orderId),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: ['orders'] });
 			toast.success('Pickup confirmed');
@@ -237,11 +309,16 @@ export const useCreateStoreMutation = (
 };
 
 export const useDeleteCardMutation = () => {
+	const queryClient = useQueryClient();
+
 	return useMutation({
-		mutationFn: (cardId: string) => deleteCard(cardId),
-		onSuccess: () => {},
+		mutationFn: (cardId: string) => deleteUserCard(cardId),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: ['cards'] });
+			toast.success('Card removed');
+		},
 		onError: () => {
-			toast.error('Failed to initiate payment');
+			toast.error('Failed to remove card');
 		}
 	});
 };

@@ -4,6 +4,7 @@ import { zValidator } from '@hono/zod-validator';
 import type { AppEnv } from '../types/hono';
 import { zodHook } from '../utils/validation';
 import { authenticate, requireFullAccount } from '../middleware/auth';
+import { rateLimit } from '../middleware/rateLimit';
 import { hydrateQuery } from '../utils/queries';
 import * as UserLogic from '../core/logic/users';
 import * as ProductLogic from '../core/logic/products';
@@ -12,6 +13,7 @@ import * as CardLogic from '../core/logic/cards';
 import * as OrderLogic from '../core/logic/orders';
 import * as AddressLogic from '../core/logic/addresses';
 import * as Schemas from '../core/validations/rest';
+import * as Shapes from '../core/data/shapes';
 
 const currentUser = new Hono<AppEnv>();
 
@@ -24,16 +26,52 @@ currentUser.get('/', async c => {
 
 currentUser.put(
 	'/',
+	requireFullAccount,
 	zValidator('json', Schemas.updateUserBodySchema, zodHook),
 	async c => {
-		const { name, email } = c.req.valid('json');
+		const { name } = c.req.valid('json');
 
-		const updatedUser = await UserLogic.updateCurrentUser(c, { name, email });
+		const updatedUser = await UserLogic.updateCurrentUser(c, { name });
 		return c.json({ user: updatedUser });
 	}
 );
 
-currentUser.delete('/', async c => {
+const updateEmailLimiter = rateLimit({
+	prefix: 'users:update-email',
+	windowSec: 60 * 60,
+	limit: 5,
+	keyGenerator: c => `user:${c.var.auth?.id}`
+});
+
+currentUser.post(
+	'/update-email',
+	requireFullAccount,
+	updateEmailLimiter,
+	zValidator('json', Schemas.updateEmailBodySchema, zodHook),
+	async c => {
+		const { email } = c.req.valid('json');
+		return c.json(await UserLogic.startEmailUpdate(c, email));
+	}
+);
+
+currentUser.post(
+	'/update-email/confirm',
+	requireFullAccount,
+	zValidator('json', Schemas.confirmUpdateEmailBodySchema, zodHook),
+	async c => {
+		const { code } = c.req.valid('json');
+		return c.json(await UserLogic.confirmEmailUpdate(c, code));
+	}
+);
+
+currentUser.post(
+	'/update-email/resend',
+	requireFullAccount,
+	updateEmailLimiter,
+	async c => c.json(await UserLogic.resendEmailUpdateCode(c))
+);
+
+currentUser.delete('/', requireFullAccount, async c => {
 	await UserLogic.deleteCurrentUser(c);
 	return c.body(null, 204);
 });
@@ -95,6 +133,7 @@ currentUser.get('/delivery-addresses', async c => {
 
 currentUser.post(
 	'/delivery-addresses',
+	requireFullAccount,
 	zValidator('json', Schemas.createAddressBodySchema, zodHook),
 	async c => {
 		const body = c.req.valid('json');
@@ -105,6 +144,7 @@ currentUser.post(
 
 currentUser.put(
 	'/delivery-addresses/:id',
+	requireFullAccount,
 	zValidator('json', Schemas.updateAddressBodySchema, zodHook),
 	async c => {
 		const body = c.req.valid('json');
@@ -154,6 +194,7 @@ currentUser.post('/orders/:id/confirm-pickup', async c => {
 
 currentUser.post(
 	'/cards/authorize',
+	requireFullAccount,
 	zValidator('json', Schemas.authorizeCardBodySchema, zodHook),
 	async c => {
 		const { orderId } = c.req.valid('json');
@@ -180,9 +221,11 @@ currentUser.get('/watchlist', async c => {
 	const user = await c.var.prisma.user
 		.findUnique({ where: { id: c.var.auth!.id } })
 		.watchlist({
-			include: {
+			select: {
+				userId: true,
+				productId: true,
 				product: {
-					include: { store: true, images: true }
+					select: { ...Shapes.product, store: { select: Shapes.store } }
 				}
 			}
 		});

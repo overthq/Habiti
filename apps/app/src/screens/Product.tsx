@@ -17,7 +17,8 @@ import {
 	ScrollableScreen,
 	Spacer,
 	Typography,
-	useTheme
+	useTheme,
+	secureImageUrl
 } from '@habiti/components';
 import { HeaderButton, useHeaderHeight } from '@react-navigation/elements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -55,7 +56,7 @@ const ImageCarousel: React.FC = () => {
 			>
 				{images[0] && (
 					<Image
-						source={{ uri: images[0].path.replace('http://', 'https://') }}
+						source={{ uri: secureImageUrl(images[0].path) }}
 						style={styles.carouselSingleImage}
 					/>
 				)}
@@ -84,7 +85,7 @@ const ImageCarousel: React.FC = () => {
 				{images.map(image => (
 					<Image
 						key={image.id}
-						source={{ uri: image.path.replace('http://', 'https://') }}
+						source={{ uri: secureImageUrl(image.path) }}
 						style={{
 							width: itemWidth,
 							height: '100%',

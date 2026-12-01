@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import React from 'react';
+import { getCart } from '@habiti/data';
 import { Button } from '@/components/ui/button';
 import CartContextWrapper, { useCart } from '@/contexts/CartContext';
 import { formatNaira } from '@/utils/currency';
@@ -19,10 +19,15 @@ import {
 } from '@/components/ui/field';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Separator } from '@/components/ui/separator';
-import { formatDate } from '@/utils/date';
+import StoreItemsCard from '@/components/StoreItemsCard';
 
 export const Route = createFileRoute('/_main/carts/$id')({
 	ssr: false,
+	loader: ({ context, params }) =>
+		context.queryClient.prefetchQuery({
+			queryKey: ['carts', params.id],
+			queryFn: () => getCart(params.id)
+		}),
 	component: CartPage
 });
 
@@ -36,7 +41,7 @@ const CardSelector = () => {
 		<div>
 			<FieldGroup>
 				<FieldSet>
-					<FieldLegend className='text-lg'>Payment Method</FieldLegend>
+					<FieldLegend className='font-medium'>Payment method</FieldLegend>
 
 					{!hasNoCards && (
 						<FieldDescription>
@@ -58,7 +63,7 @@ const CardSelector = () => {
 
 					{!hasNoCards && (
 						<Select value={selectedCard || ''} onValueChange={setSelectedCard}>
-							<SelectTrigger className='w-[200px]'>
+							<SelectTrigger className='w-full'>
 								<SelectValue placeholder='Select a payment method' />
 							</SelectTrigger>
 							<SelectContent>
@@ -82,7 +87,7 @@ const CartMain = () => {
 	const { cart, handleSubmit, disabled, isPlacingOrder } = useCart();
 
 	return (
-		<div className='max-w-3xl mx-auto'>
+		<div>
 			<Link
 				to='/cart'
 				className='flex gap-2 items-center text-muted-foreground text-sm mb-8'
@@ -90,113 +95,52 @@ const CartMain = () => {
 				<ArrowLeft className='size-4' /> <p>Back to cart</p>
 			</Link>
 
-			<div className='flex items-center gap-3 mb-6'>
-				<div className='size-14 rounded-full bg-muted flex items-center justify-center overflow-hidden shrink-0'>
-					{cart.store.image ? (
-						<img
-							src={cart.store.image.path}
-							className='size-full object-cover'
-						/>
-					) : (
-						<p className='text-muted-foreground uppercase font-medium text-xl'>
-							{cart.store.name[0]}
-						</p>
-					)}
-				</div>
-				<div>
-					<p className='text-lg font-medium'>{cart.store.name}</p>
-					<p className='text-muted-foreground text-sm'>
-						Created on {formatDate(cart.createdAt)}
-					</p>
-				</div>
-			</div>
+			<div className='grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start'>
+				<StoreItemsCard
+					store={cart.store}
+					createdAt={cart.createdAt}
+					pickupAddress={cart.store.addresses?.[0]}
+					items={cart.products.map(cartProduct => ({
+						id: cartProduct.productId,
+						name: cartProduct.product.name,
+						imagePath: cartProduct.product.images[0]?.path,
+						quantity: cartProduct.quantity,
+						unitPrice: cartProduct.product.unitPrice
+					}))}
+				/>
 
-			<h2 className='font-medium my-2'>Summary</h2>
+				<aside className='space-y-6 rounded-xl border bg-card p-5 lg:sticky lg:top-24'>
+					<CardSelector />
 
-			<div className='space-y-2'>
-				{cart.products.map(cartProduct => (
-					<div
-						key={`${cartProduct.cartId}-${cartProduct.productId}`}
-						className='flex items-center gap-3'
-					>
-						<div className='size-14 bg-muted rounded-md flex items-center justify-center overflow-hidden'>
-							{cartProduct.product.images[0] && (
-								<img
-									src={cartProduct.product.images[0].path}
-									alt={cartProduct.product.name}
-									className='size-full object-cover'
-									loading='lazy'
-								/>
-							)}
+					<Separator />
+
+					<div className='space-y-1 text-sm'>
+						<div className='flex justify-between text-muted-foreground'>
+							<p>Subtotal</p>
+							<p>{formatNaira(cart.total)}</p>
 						</div>
-						<div className='flex-1'>
-							<p>{cartProduct.product.name}</p>
+						<div className='flex justify-between text-muted-foreground'>
+							<p>Transaction fee</p>
+							<p>{formatNaira(cart.fees.transaction)}</p>
 						</div>
-
-						<div>
-							<p>
-								{formatNaira(
-									cartProduct.product.unitPrice * cartProduct.quantity
-								)}
-							</p>
+						<div className='flex justify-between text-muted-foreground'>
+							<p>Service fee</p>
+							<p>{formatNaira(cart.fees.service)}</p>
 						</div>
-					</div>
-				))}
-			</div>
-
-			<Separator className='my-4' />
-
-			{cart.store.addresses?.[0] && (
-				<>
-					<div className='my-4'>
-						<h2 className='font-medium mb-2'>Pickup Location</h2>
-						<div className='border rounded-md p-4 bg-muted'>
-							<p className='font-medium'>{cart.store.addresses[0].name}</p>
-							<p className='text-muted-foreground text-sm'>
-								{cart.store.addresses[0].line1}
-							</p>
-							{cart.store.addresses[0].line2 && (
-								<p className='text-muted-foreground text-sm'>
-									{cart.store.addresses[0].line2}
-								</p>
-							)}
-							<p className='text-muted-foreground text-sm'>
-								{cart.store.addresses[0].city}, {cart.store.addresses[0].state}
-							</p>
+						<div className='flex justify-between pt-2 text-base font-medium'>
+							<p>Total</p>
+							<p>{formatNaira(cart.fees.total + cart.total)}</p>
 						</div>
 					</div>
 
-					<Separator className='my-4' />
-				</>
-			)}
-
-			<CardSelector />
-
-			<Separator className='my-4' />
-
-			<div className='my-4 border rounded-md p-4 bg-muted'>
-				<div className='flex justify-between'>
-					<p>Subtotal</p>
-					<p>{formatNaira(cart.total)}</p>
-				</div>
-				<div className='flex justify-between'>
-					<p>Transaction Fee</p>
-					<p>{formatNaira(cart.fees.transaction)}</p>
-				</div>
-				<div className='flex justify-between'>
-					<p>Service Fee</p>
-					<p>{formatNaira(cart.fees.service)}</p>
-				</div>
-				<div className='flex font-medium justify-between'>
-					<p>Total</p>
-					<p>{formatNaira(cart.fees.total + cart.total)}</p>
-				</div>
+					<Button className='w-full' disabled={disabled} onClick={handleSubmit}>
+						{isPlacingOrder ? (
+							<Loader2 className='size-4 animate-spin' />
+						) : null}
+						Place order
+					</Button>
+				</aside>
 			</div>
-
-			<Button className='w-full' disabled={disabled} onClick={handleSubmit}>
-				{isPlacingOrder ? <Loader2 className='size-4 animate-spin' /> : null}
-				Place Order
-			</Button>
 		</div>
 	);
 };

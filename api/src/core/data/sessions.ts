@@ -1,6 +1,5 @@
 import type { RedisClient } from 'bun';
-
-import { PrismaClient } from '../../generated/prisma/client';
+import type { PrismaClient } from '../../config/prisma';
 
 interface CreateSessionInput {
 	userId: string;
@@ -43,15 +42,18 @@ export const revokeSession = async (prisma: PrismaClient, id: string) => {
 
 export const revokeUserSessions = async (
 	prisma: PrismaClient,
-	userId: string
+	userId: string,
+	keepSessionId?: string
 ) => {
+	const keep = keepSessionId ? { not: keepSessionId } : undefined;
+
 	return prisma.$transaction([
 		prisma.session.updateMany({
-			where: { userId },
+			where: { userId, ...(keep && { id: keep }) },
 			data: { revoked: true }
 		}),
 		prisma.refreshToken.updateMany({
-			where: { userId },
+			where: { userId, ...(keep && { sessionId: keep }) },
 			data: { revoked: true }
 		})
 	]);

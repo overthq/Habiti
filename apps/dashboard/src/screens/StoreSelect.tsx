@@ -16,21 +16,24 @@ import {
 	Icon,
 	Screen,
 	Spacer,
+	TextButton,
 	Typography,
 	useTheme
 } from '@habiti/components';
 
 import useStore from '../state';
+import { navigationRef } from '../lib/navigation';
 import { useManagedStoresQuery } from '../data/queries';
-import { switchStore } from '../data/requests';
-import { Store } from '../data/types';
+import { useLogoutMutation, useSwitchStoreMutation } from '../data/mutations';
+import type { StoreWithImage } from '@habiti/data';
 import type { AppStackScreenProps } from '../navigation/types';
-import { STORE_CREATION_ENABLED } from '../utils/constants';
+import { STORE_CREATION_ENABLED } from '../lib/features';
 
 const StoreSelect: React.FC<AppStackScreenProps<'StoreSelect'>> = ({
 	navigation
 }) => {
 	const { isLoading, data } = useManagedStoresQuery();
+	const logoutMutation = useLogoutMutation();
 	const { top, bottom } = useSafeAreaInsets();
 
 	const handleAddStore = React.useCallback(() => {
@@ -56,6 +59,12 @@ const StoreSelect: React.FC<AppStackScreenProps<'StoreSelect'>> = ({
 					<Typography variant='secondary'>
 						You do not have access to any stores.
 					</Typography>
+
+					<Spacer y={16} />
+
+					<TextButton onPress={() => logoutMutation.mutate()}>
+						Sign out
+					</TextButton>
 				</SafeAreaView>
 			</Screen>
 		);
@@ -93,7 +102,7 @@ const StoreSelect: React.FC<AppStackScreenProps<'StoreSelect'>> = ({
 };
 
 interface StoreSelectListProps {
-	stores: Store[];
+	stores: StoreWithImage[];
 	onAddStore?: () => void;
 }
 
@@ -101,13 +110,8 @@ const StoreSelectList: React.FC<StoreSelectListProps> = ({
 	stores,
 	onAddStore
 }) => {
-	const { setPreference, activeStore, logIn } = useStore(
-		useShallow(state => ({
-			setPreference: state.setPreference,
-			activeStore: state.activeStore,
-			logIn: state.logIn
-		}))
-	);
+	const activeStore = useStore(useShallow(state => state.activeStore));
+	const switchStoreMutation = useSwitchStoreMutation();
 	const { width } = useWindowDimensions();
 
 	// Size the cells so that three columns exactly fill the screen's content
@@ -117,16 +121,14 @@ const StoreSelectList: React.FC<StoreSelectListProps> = ({
 	);
 
 	const handleStoreSelect = React.useCallback(
-		(storeId: string) => async () => {
-			try {
-				const { accessToken } = await switchStore(storeId);
-				logIn(accessToken);
-				setPreference({ activeStore: storeId });
-			} catch {
-				// TODO: Handle error (show toast, etc.)
-			}
+		(storeId: string) => () => {
+			switchStoreMutation.mutate(storeId, {
+				onSuccess: () => {
+					navigationRef.reset({ index: 0, routes: [{ name: 'Main' }] });
+				}
+			});
 		},
-		[logIn, setPreference]
+		[switchStoreMutation]
 	);
 
 	return (
@@ -153,7 +155,7 @@ const SCREEN_PADDING = 16;
 interface StoreSelectItemProps {
 	size: number;
 	selected: boolean;
-	store: Store;
+	store: StoreWithImage;
 	onPress(): void;
 }
 
@@ -166,6 +168,9 @@ const StoreSelectItem: React.FC<StoreSelectItemProps> = ({
 	return (
 		<Pressable
 			onPress={onPress}
+			accessibilityRole='button'
+			accessibilityLabel={store.name}
+			accessibilityState={{ selected }}
 			style={({ pressed }) => [
 				styles.item,
 				{ width: size },
@@ -204,6 +209,8 @@ const CreateStoreButton: React.FC<CreateStoreButtonProps> = ({
 	return (
 		<Pressable
 			onPress={onPress}
+			accessibilityRole='button'
+			accessibilityLabel='New store'
 			style={({ pressed }) => [
 				styles.item,
 				{ width: size },

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useForm } from 'react-hook-form';
 import { HeaderButton } from '@react-navigation/elements';
 import {
@@ -18,7 +18,7 @@ import {
 } from '../data/mutations';
 
 import type { ProfileStackScreenProps } from '../navigation/types';
-import type { User } from '../data/types';
+import type { CurrentUser } from '@habiti/data';
 
 const AccountSettings: React.FC<
 	ProfileStackScreenProps<'Profile.AccountSettings'>
@@ -34,12 +34,11 @@ const AccountSettings: React.FC<
 
 interface AccountSettingsMainProps {
 	navigation: ProfileStackScreenProps<'Profile.AccountSettings'>['navigation'];
-	currentUser: User;
+	currentUser: CurrentUser;
 }
 
 interface AccountSettingsFormValues {
 	name: string;
-	email: string;
 }
 
 const AccountSettingsMain: React.FC<AccountSettingsMainProps> = ({
@@ -52,8 +51,7 @@ const AccountSettingsMain: React.FC<AccountSettingsMainProps> = ({
 	const { control, handleSubmit, formState } =
 		useForm<AccountSettingsFormValues>({
 			defaultValues: {
-				name: currentUser.name,
-				email: currentUser.email ?? ''
+				name: currentUser.name
 			}
 		});
 
@@ -106,9 +104,29 @@ const AccountSettingsMain: React.FC<AccountSettingsMainProps> = ({
 
 			<FormInput name='name' label='Name' control={control} />
 
-			<Spacer y={12} />
+			<Spacer y={16} />
 
-			<FormInput name='email' label='Email address' control={control} />
+			<Pressable
+				accessibilityRole='button'
+				onPress={() =>
+					navigation.navigate('Profile.UpdateEmail', {
+						currentEmail: currentUser.email
+					})
+				}
+			>
+				<Typography size='small' weight='medium'>
+					Email address
+				</Typography>
+				<Spacer y={4} />
+				<View style={styles.row}>
+					<Typography variant='secondary'>
+						{currentUser.email ?? 'No email added'}
+					</Typography>
+					<Typography weight='medium'>
+						{currentUser.email ? 'Change' : 'Add'}
+					</Typography>
+				</View>
+			</Pressable>
 
 			<Spacer y={24} />
 
@@ -131,5 +149,13 @@ const AccountSettingsMain: React.FC<AccountSettingsMainProps> = ({
 		</Screen>
 	);
 };
+
+const styles = StyleSheet.create({
+	row: {
+		flexDirection: 'row',
+		justifyContent: 'space-between',
+		gap: 16
+	}
+});
 
 export default AccountSettings;

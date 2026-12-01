@@ -1,17 +1,19 @@
+import type React from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, CreditCard, Loader2, PackageCheck } from 'lucide-react';
 
 import SignInPrompt from '@/components/SignInPrompt';
+import StoreItemsCard from '@/components/StoreItemsCard';
+import { Button } from '@/components/ui/button';
 import { useOrderQuery } from '@/data/queries';
 import {
 	useCompleteOrderPaymentMutation,
 	useConfirmPickupMutation
 } from '@/data/mutations';
 import { useViewer } from '@/hooks/use-viewer';
-import { OrderStatus } from '@/data/types';
+import { OrderStatus } from '@habiti/data';
 
 import { formatNaira } from '@/utils/currency';
-import { formatDate } from '@/utils/date';
 
 export const Route = createFileRoute('/_main/orders/$id')({
 	ssr: false,
@@ -55,7 +57,7 @@ function OrderPage() {
 	const { order } = data;
 
 	return (
-		<div className='mx-auto'>
+		<div>
 			<Link
 				to='/orders'
 				className='flex gap-2 items-center text-muted-foreground text-sm mb-8'
@@ -63,123 +65,111 @@ function OrderPage() {
 				<ArrowLeft className='size-4' /> <p>Back to orders</p>
 			</Link>
 
-			<div>
-				<Link to='/store/$id' params={{ id: order.store.id }}>
-					<div className='flex items-center gap-2'>
-						<div className='size-14 rounded-full bg-muted flex items-center justify-center overflow-hidden'>
-							{order.store.image ? (
-								<img
-									src={order.store.image.path}
-									alt={order.store.name}
-									className='size-full object-cover'
-								/>
-							) : (
-								<p className='text-muted-foreground uppercase font-medium text-xl'>
-									{order.store.name.charAt(0)}
-								</p>
-							)}
-						</div>
-						<div>
-							<p className='text-lg font-medium'>{order.store.name}</p>
-							<p className='text-muted-foreground text-sm'>
-								Created on {formatDate(order.createdAt)}
-							</p>
-						</div>
-					</div>
-				</Link>
-			</div>
-
-			<div className='my-6 space-y-2'>
-				{order.products.map(({ product, productId, unitPrice, quantity }) => (
-					<div key={productId} className='flex items-center gap-3'>
-						<div className='size-14 bg-muted rounded-md flex items-center justify-center overflow-hidden'>
-							{product.images?.[0] && (
-								<img
-									src={product.images[0].path}
-									alt={product.name}
-									className='size-14 object-cover rounded-md'
-								/>
-							)}
-						</div>
-						<div className='flex-1'>
-							<p>{product.name}</p>
-							<div className='text-muted-foreground'>
-								<p>{formatNaira(unitPrice * quantity)}</p>
-							</div>
-						</div>
-					</div>
-				))}
-			</div>
-
-			<div className='border rounded-md p-4 bg-muted my-4'>
-				<div className='flex justify-between'>
-					<p>Subtotal</p>
-					<p>{formatNaira(order.total)}</p>
-				</div>
-				<div className='flex justify-between'>
-					<p>Transaction Fee</p>
-					<p>{formatNaira(order.transactionFee)}</p>
-				</div>
-				<div className='flex justify-between'>
-					<p>Service Fee</p>
-					<p>{formatNaira(order.serviceFee)}</p>
-				</div>
-				<div className='flex font-medium justify-between'>
-					<p>Total</p>
-					<p>
-						{formatNaira(order.total + order.transactionFee + order.serviceFee)}
-					</p>
-				</div>
-			</div>
-
-			{order.status === OrderStatus.PaymentPending && (
-				<div className='border border-yellow-500 bg-yellow-50 rounded-md p-4 my-4'>
-					<p className='font-medium text-yellow-800'>Payment Pending</p>
-					<p className='text-sm text-yellow-700 mt-1'>
-						This order is awaiting payment. Complete your payment to process the
-						order.
-					</p>
-					<button
-						onClick={handleCompletePayment}
-						disabled={completePaymentMutation.isPending}
-						className='mt-3 w-full bg-yellow-600 hover:bg-yellow-700 disabled:bg-yellow-400 text-white font-medium py-2 px-4 rounded-md transition-colors'
-					>
-						{completePaymentMutation.isPending
-							? 'Loading...'
-							: 'Complete Payment'}
-					</button>
-				</div>
-			)}
-
-			{order.status === OrderStatus.ReadyForPickup && (
-				<div className='border border-blue-500 bg-blue-50 rounded-md p-4 my-4'>
-					<p className='font-medium text-blue-800'>Ready for Pickup</p>
-					<p className='text-sm text-blue-700 mt-1'>
-						Your order is ready for pickup.
-					</p>
-					{order.store.addresses?.[0] && (
-						<div className='mt-2 text-sm text-blue-700'>
-							<p className='font-medium'>Pickup at:</p>
-							<p>{order.store.addresses[0].name}</p>
-							<p>{order.store.addresses[0].line1}</p>
-							{order.store.addresses[0].line2 && (
-								<p>{order.store.addresses[0].line2}</p>
-							)}
-							<p>
-								{order.store.addresses[0].city},{' '}
-								{order.store.addresses[0].state}
-							</p>
-						</div>
+			<div className='grid gap-8 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start'>
+				<div className='space-y-6'>
+					{order.status === OrderStatus.PaymentPending && (
+						<OrderStatusCard
+							icon={<CreditCard className='size-5' />}
+							title='Payment pending'
+							description='This order is awaiting payment. Complete your payment to process the order.'
+							actionLabel='Complete payment'
+							onAction={handleCompletePayment}
+							isActionPending={completePaymentMutation.isPending}
+						/>
 					)}
-					<button
-						onClick={handleConfirmPickup}
-						disabled={confirmPickupMutation.isPending}
-						className='mt-3 w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-medium py-2 px-4 rounded-md transition-colors'
-					>
-						{confirmPickupMutation.isPending ? 'Loading...' : 'Confirm Pickup'}
-					</button>
+
+					{order.status === OrderStatus.ReadyForPickup && (
+						<OrderStatusCard
+							icon={<PackageCheck className='size-5' />}
+							title='Ready for pickup'
+							description='Your order is ready for pickup.'
+							actionLabel='Confirm pickup'
+							onAction={handleConfirmPickup}
+							isActionPending={confirmPickupMutation.isPending}
+						/>
+					)}
+
+					<StoreItemsCard
+						store={order.store}
+						createdAt={order.createdAt}
+						pickupAddress={order.store.addresses?.[0]}
+						items={order.products.map(
+							({ product, productId, unitPrice, quantity }) => ({
+								id: productId,
+								name: product.name,
+								imagePath: product.images?.[0]?.path,
+								quantity,
+								unitPrice
+							})
+						)}
+					/>
 				</div>
-			)}
+
+				<aside className='rounded-xl border bg-card p-5 lg:sticky lg:top-24'>
+					<div className='space-y-1 text-sm'>
+						<div className='flex justify-between text-muted-foreground'>
+							<p>Subtotal</p>
+							<p>{formatNaira(order.total)}</p>
+						</div>
+						<div className='flex justify-between text-muted-foreground'>
+							<p>Transaction fee</p>
+							<p>{formatNaira(order.transactionFee)}</p>
+						</div>
+						<div className='flex justify-between text-muted-foreground'>
+							<p>Service fee</p>
+							<p>{formatNaira(order.serviceFee)}</p>
+						</div>
+						<div className='flex justify-between pt-2 text-base font-medium'>
+							<p>Total</p>
+							<p>
+								{formatNaira(
+									order.total + order.transactionFee + order.serviceFee
+								)}
+							</p>
+						</div>
+					</div>
+				</aside>
+			</div>
 		</div>
 	);
 }
+
+interface OrderStatusCardProps {
+	icon: React.ReactNode;
+	title: string;
+	description: string;
+	actionLabel: string;
+	onAction: () => void;
+	isActionPending: boolean;
+}
+
+const OrderStatusCard = ({
+	icon,
+	title,
+	description,
+	actionLabel,
+	onAction,
+	isActionPending
+}: OrderStatusCardProps) => (
+	<section aria-label={title} className='rounded-xl border bg-card p-4'>
+		<div className='flex flex-col gap-4 sm:flex-row sm:items-center'>
+			<div className='flex flex-1 items-start gap-3'>
+				<div className='flex size-10 shrink-0 items-center justify-center rounded-full bg-muted'>
+					{icon}
+				</div>
+				<div>
+					<p className='font-medium'>{title}</p>
+					<p className='text-sm text-muted-foreground'>{description}</p>
+				</div>
+			</div>
+			<Button
+				onClick={onAction}
+				disabled={isActionPending}
+				className='w-full sm:w-auto'
+			>
+				{isActionPending ? <Loader2 className='size-4 animate-spin' /> : null}
+				{actionLabel}
+			</Button>
+		</div>
+	</section>
+);

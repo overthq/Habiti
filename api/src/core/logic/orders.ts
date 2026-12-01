@@ -5,7 +5,8 @@ import {
 	UserPushToken,
 	Cart,
 	CartProduct,
-	Product
+	Product,
+	ProductStatus
 } from '../../generated/prisma/client';
 
 import * as CardLogic from './cards';
@@ -55,6 +56,17 @@ const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
 	}
 
 	validateCart(cart, c.var.auth.id);
+
+	const card = cardId
+		? await c.var.prisma.card.findUnique({
+				where: { id: cardId, userId: c.var.auth.id },
+				omit: { authorizationCode: false }
+			})
+		: null;
+
+	if (cardId && !card) {
+		throw new LogicError(LogicErrorCode.CardNotFound);
+	}
 
 	const { orderData, total } = OrderData.getOrderData(cart.products);
 	const transactionFee = calculatePaystackFee(total);
@@ -133,15 +145,7 @@ const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
 	let cardAuthorizationData: InitializeTransactionResponse['data'] | undefined =
 		undefined;
 
-	if (cardId) {
-		const card = await c.var.prisma.card.findUnique({
-			where: { id: cardId }
-		});
-
-		if (!card) {
-			throw new LogicError(LogicErrorCode.CardNotFound);
-		}
-
+	if (card) {
 		try {
 			await PaymentLogic.chargeAuthorization(c, {
 				email: card.email,
@@ -198,6 +202,14 @@ const validateCart = (
 	}
 
 	for (const { product, quantity } of cart.products) {
+		if (product.status !== ProductStatus.Active) {
+			throw new LogicError(LogicErrorCode.ProductNotFound);
+		}
+
+		if (product.storeId !== cart.storeId) {
+			throw new LogicError(LogicErrorCode.ProductStoreMismatch);
+		}
+
 		if (product.quantity < quantity) {
 			throw new LogicError(LogicErrorCode.InsufficientStock);
 		}
@@ -257,7 +269,7 @@ const updateOrderStatusImpl = async (
 	});
 
 	updateOrderHooks(c, {
-		customerName: c.var.auth.name,
+		storeName: updatedOrder.store.name,
 		pushToken: updatedOrder.user.pushTokens[0] ?? undefined,
 		orderId: updatedOrder.id,
 		userId: c.var.auth.id,
@@ -266,7 +278,7 @@ const updateOrderStatusImpl = async (
 		status
 	});
 
-	return updatedOrder;
+	return OrderData.getOrderById(c.var.prisma, updatedOrder.id, c.var.isAdmin);
 };
 
 const VALID_ORDER_STATUS_TRANSITIONS_MAP: Record<OrderStatus, OrderStatus[]> = {
@@ -294,7 +306,11 @@ export const getOrderById = async (c: Context<AppEnv>, orderId: string) => {
 		throw new LogicError(LogicErrorCode.NotAuthenticated);
 	}
 
-	const order = await OrderData.getOrderById(c.var.prisma, orderId);
+	const order = await OrderData.getOrderById(
+		c.var.prisma,
+		orderId,
+		c.var.isAdmin
+	);
 
 	if (!order) {
 		throw new LogicError(LogicErrorCode.OrderNotFound);
@@ -344,7 +360,7 @@ export const confirmPickup = async (c: Context<AppEnv>, orderId: string) => {
 	);
 
 	updateOrderHooks(c, {
-		customerName: c.var.auth.name,
+		storeName: updatedOrder.store.name,
 		pushToken: updatedOrder.user.pushTokens[0] ?? undefined,
 		orderId: updatedOrder.id,
 		userId: c.var.auth.id,
@@ -353,7 +369,7 @@ export const confirmPickup = async (c: Context<AppEnv>, orderId: string) => {
 		status: OrderStatus.Completed
 	});
 
-	return updatedOrder;
+	return OrderData.getOrderById(c.var.prisma, updatedOrder.id, c.var.isAdmin);
 };
 
 export const getOrders = async (c: Context<AppEnv>, filters?: OrderFilters) => {
@@ -367,7 +383,7 @@ const NotificationTypeByOrderStatus = {
 } as const;
 
 interface UpdateOrderHooksArgs {
-	customerName: string;
+	storeName: string;
 	pushToken: UserPushToken | undefined;
 	orderId: string;
 	userId: string;
@@ -401,7 +417,7 @@ export const updateOrderHooks = (
 			type: NotificationTypeByOrderStatus[args.status],
 			data: {
 				orderId: args.orderId,
-				customerName: args.customerName
+				storeName: args.storeName
 			},
 			recipientTokens: [args.pushToken.token]
 		});

@@ -1,12 +1,12 @@
 import React from 'react';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
-import { Screen, Spacer } from '@habiti/components';
+import { Screen, Spacer, secureImageUrl } from '@habiti/components';
 import * as ImagePicker from 'expo-image-picker';
 
 import type { AppStackScreenProps } from '../navigation/types';
 import { useUpdateProductMutation } from '../data/mutations';
-import { uploadImage } from '../data/requests';
+import { uploadImage } from '../utils/images';
 import useHeaderSubmit from '../hooks/useHeaderSubmit';
 import FAB from '../components/FAB';
 
@@ -29,23 +29,21 @@ const ProductImages: React.FC<
 
 	const handleSaveImages = React.useCallback(async () => {
 		try {
-			const existingImages =
-				images?.map(i => ({ path: i.path, publicId: i.publicId })) ?? [];
-			const newImages = uploadedImages.map(u => ({
-				path: u.url,
-				publicId: u.publicId
-			}));
-
 			await updateProductMutation.mutateAsync({
 				productId,
-				body: { images: [...existingImages, ...newImages] }
+				body: {
+					images: uploadedImages.map(u => ({
+						path: u.url,
+						publicId: u.publicId
+					}))
+				}
 			});
 
 			navigation.goBack();
 		} catch (error) {
 			console.log({ error });
 		}
-	}, [updateProductMutation, navigation, uploadedImages, productId, images]);
+	}, [updateProductMutation, navigation, uploadedImages, productId]);
 
 	useHeaderSubmit({
 		onSubmit: handleSaveImages,
@@ -56,6 +54,8 @@ const ProductImages: React.FC<
 	const handlePickImage = async () => {
 		const result = await ImagePicker.launchImageLibraryAsync({
 			mediaTypes: ['images'],
+			preferredAssetRepresentationMode:
+				ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
 			allowsEditing: true,
 			aspect: [1, 1],
 			quality: 0.8
@@ -87,7 +87,7 @@ const ProductImages: React.FC<
 				{images?.map(({ id, path }) => (
 					<Image
 						key={id}
-						source={{ uri: path.replace('http://', 'https://') }}
+						source={{ uri: secureImageUrl(path) }}
 						style={styles.image}
 					/>
 				))}

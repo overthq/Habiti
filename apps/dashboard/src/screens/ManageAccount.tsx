@@ -1,10 +1,7 @@
 import React from 'react';
-import { Alert, View } from 'react-native';
-import { useForm } from 'react-hook-form';
-import { HeaderButton } from '@react-navigation/elements';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import {
 	Button,
-	FormInput,
 	Screen,
 	Separator,
 	Spacer,
@@ -12,77 +9,14 @@ import {
 } from '@habiti/components';
 
 import { useCurrentUserQuery } from '../data/queries';
-import {
-	useDeleteAccountMutation,
-	useEditProfileMutation
-} from '../data/mutations';
-
+import { useDeleteAccountMutation } from '../data/mutations';
 import type { ProfileStackScreenProps } from '../navigation/types';
-import type { User } from '../data/types';
 
-const ManageAccount: React.FC<ProfileStackScreenProps<'ManageAccount'>> = ({
+const ManageAccount = ({
 	navigation
-}) => {
-	const { data, isLoading } = useCurrentUserQuery();
-
-	if (isLoading || !data) return <View />;
-
-	return <ManageAccountMain navigation={navigation} currentUser={data.user} />;
-};
-
-interface ManageAccountMainProps {
-	navigation: ProfileStackScreenProps<'ManageAccount'>['navigation'];
-	currentUser: User;
-}
-
-interface ManageAccountFormValues {
-	name: string;
-	email: string;
-}
-
-const ManageAccountMain: React.FC<ManageAccountMainProps> = ({
-	navigation,
-	currentUser
-}) => {
-	const editProfile = useEditProfileMutation();
+}: ProfileStackScreenProps<'ManageAccount'>) => {
+	const { data } = useCurrentUserQuery();
 	const { mutate: deleteAccount } = useDeleteAccountMutation();
-
-	const { control, handleSubmit, formState } = useForm<ManageAccountFormValues>(
-		{
-			defaultValues: {
-				name: currentUser.name,
-				email: currentUser.email ?? ''
-			}
-		}
-	);
-
-	const onSubmit = React.useCallback(
-		async (values: ManageAccountFormValues) => {
-			editProfile.mutate(values);
-		},
-		[editProfile]
-	);
-
-	React.useLayoutEffect(() => {
-		navigation.setOptions({
-			headerRight: () => (
-				<HeaderButton
-					onPress={handleSubmit(onSubmit)}
-					disabled={!formState.isDirty}
-				>
-					<Typography>Save</Typography>
-				</HeaderButton>
-			),
-			unstable_headerRightItems: () => [
-				{
-					type: 'button',
-					label: 'Save',
-					onPress: handleSubmit(onSubmit),
-					disabled: !formState.isDirty
-				}
-			]
-		});
-	}, [navigation, handleSubmit, onSubmit, formState.isDirty]);
 
 	const handleDeleteAccount = React.useCallback(() => {
 		Alert.alert(
@@ -103,17 +37,37 @@ const ManageAccountMain: React.FC<ManageAccountMainProps> = ({
 		<Screen>
 			<Spacer y={16} />
 
-			<FormInput name='name' label='Name' control={control} />
+			{data && (
+				<>
+					<Pressable
+						accessibilityRole='button'
+						onPress={() =>
+							navigation.navigate('UpdateEmail', {
+								currentEmail: data.user.email
+							})
+						}
+					>
+						<Typography size='small' weight='medium'>
+							Email address
+						</Typography>
+						<Spacer y={4} />
+						<View style={styles.row}>
+							<Typography variant='secondary' style={styles.email}>
+								{data.user.email ?? 'No email added'}
+							</Typography>
+							<Typography weight='medium'>
+								{data.user.email ? 'Change' : 'Add'}
+							</Typography>
+						</View>
+					</Pressable>
 
-			<Spacer y={12} />
+					<Spacer y={24} />
 
-			<FormInput name='email' label='Email address' control={control} />
+					<Separator />
 
-			<Spacer y={24} />
-
-			<Separator />
-
-			<Spacer y={24} />
+					<Spacer y={24} />
+				</>
+			)}
 
 			<Button
 				text='Delete Account'
@@ -130,5 +84,16 @@ const ManageAccountMain: React.FC<ManageAccountMainProps> = ({
 		</Screen>
 	);
 };
+
+const styles = StyleSheet.create({
+	row: {
+		flexDirection: 'row',
+		justifyContent: 'space-between',
+		gap: 16
+	},
+	email: {
+		flexShrink: 1
+	}
+});
 
 export default ManageAccount;

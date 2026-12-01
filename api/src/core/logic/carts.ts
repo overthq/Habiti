@@ -1,7 +1,10 @@
 import type { Context } from 'hono';
 
 import * as CartData from '../data/carts';
+import * as ProductData from '../data/products';
+import * as Shapes from '../data/shapes';
 import type { AppEnv } from '../../types/hono';
+import { ProductStatus } from '../../generated/prisma/client';
 import { LogicError, LogicErrorCode } from './errors';
 
 export const getCartById = async (c: Context<AppEnv>, cartId: string) => {
@@ -28,7 +31,8 @@ export const getCartById = async (c: Context<AppEnv>, cartId: string) => {
 	const cartViewerContext = c.var.auth?.id
 		? {
 				cards: await c.var.prisma.card.findMany({
-					where: { userId: c.var.auth.id }
+					where: { userId: c.var.auth.id },
+					select: Shapes.card
 				})
 			}
 		: null;
@@ -70,6 +74,20 @@ export const addProductToCart = async (
 
 	if (quantity <= 0) {
 		throw new LogicError(LogicErrorCode.InvalidQuantity);
+	}
+
+	const product = await ProductData.getProductById(
+		c.var.prisma,
+		productId,
+		false
+	);
+
+	if (product?.status !== ProductStatus.Active) {
+		throw new LogicError(LogicErrorCode.ProductNotFound);
+	}
+
+	if (product.storeId !== storeId) {
+		throw new LogicError(LogicErrorCode.ProductStoreMismatch);
 	}
 
 	const cartProduct = await CartData.addProductToCart(c.var.prisma, {
@@ -235,7 +253,7 @@ export const deleteCart = async (
 };
 
 export const calculatePaystackFee = (subTotal: number) => {
-	return Math.min(200000, 0.015 * subTotal + 10000);
+	return Math.min(200000, 0.015 * subTotal + (subTotal >= 250000 ? 10000 : 0));
 };
 
 export const calculateHabitiFee = () => 100_00;

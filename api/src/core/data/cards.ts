@@ -1,4 +1,5 @@
-import { PrismaClient } from '../../generated/prisma/client';
+import type { PrismaClient } from '../../config/prisma';
+import * as Shapes from './shapes';
 
 interface StoreCardData {
 	email: string;
@@ -13,18 +14,14 @@ interface StoreCardData {
 	countryCode: string;
 }
 
-export const storeCard = async (prisma: PrismaClient, data: StoreCardData) => {
-	const user = await prisma.user.findUnique({
-		where: { email: data.email }
-	});
-
-	if (!user) {
-		throw new Error('User not found');
-	}
-
-	return prisma.card.upsert({
+export const storeCard = (
+	prisma: PrismaClient,
+	userId: string,
+	data: StoreCardData
+) =>
+	prisma.card.upsert({
 		where: {
-			userId_signature: { userId: user.id, signature: data.signature }
+			userId_signature: { userId, signature: data.signature }
 		},
 		update: {},
 		create: {
@@ -38,10 +35,9 @@ export const storeCard = async (prisma: PrismaClient, data: StoreCardData) => {
 			signature: data.signature,
 			cardType: data.cardType,
 			countryCode: data.countryCode,
-			user: { connect: { email: data.email } }
+			user: { connect: { id: userId } }
 		}
 	});
-};
 
 export const getCardsByUserId = async (
 	prisma: PrismaClient,
@@ -49,7 +45,8 @@ export const getCardsByUserId = async (
 ) => {
 	const cards = await prisma.card.findMany({
 		where: { userId },
-		orderBy: { createdAt: 'desc' }
+		orderBy: { createdAt: 'desc' },
+		select: Shapes.card
 	});
 
 	return cards;

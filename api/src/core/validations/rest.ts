@@ -28,17 +28,11 @@ export const verifyCodeBodySchema = z.object({
 
 export type VerifyCodeBody = z.infer<typeof verifyCodeBodySchema>;
 
-export const appleCallbackBodySchema = z.object({
-	code: z.string()
-});
-
-export type AppleCallbackBody = z.infer<typeof appleCallbackBodySchema>;
-
 export const appleSignInBodySchema = z.object({
 	identityToken: z.string(),
 	fullName: z.string().optional(),
-	// false = sign-in only (no account creation); used by the dashboard app.
-	createIfMissing: z.boolean().optional()
+	createIfMissing: z.boolean().optional(),
+	nonce: z.string().min(16).max(256).optional()
 });
 
 export type AppleSignInBody = z.infer<typeof appleSignInBodySchema>;
@@ -115,12 +109,32 @@ export type CreateReviewBody = z.infer<typeof createReviewBodySchema>;
 
 // ─── Stores (Public) ────────────────────────────────────────────────────────
 
+// Accepts the common ways Nigerian numbers are written (0801..., +234 801...)
+// and stores them as 2348012345678, the format wa.me links expect. An empty
+// string clears the number.
+const whatsappNumberSchema = z.string().transform((value, ctx) => {
+	const digits = value.replace(/[\s\-()+]/g, '');
+	if (digits === '') return null;
+
+	const local = digits.replace(/^(234|0)/, '');
+	if (!/^[789][01]\d{8}$/.test(local)) {
+		ctx.addIssue({
+			code: z.ZodIssueCode.custom,
+			message: 'Enter a valid Nigerian mobile number'
+		});
+		return z.NEVER;
+	}
+
+	return `234${local}`;
+});
+
 export const createStoreBodySchema = z.object({
 	name: z.string().min(1),
 	description: z.string(),
 	website: z.string().optional(),
 	twitter: z.string().optional(),
-	instagram: z.string().optional()
+	instagram: z.string().optional(),
+	whatsapp: whatsappNumberSchema.optional()
 });
 
 export type CreateStoreBody = z.infer<typeof createStoreBodySchema>;
@@ -133,6 +147,7 @@ export const updateStoreBodySchema = z.object({
 	website: z.string().optional(),
 	twitter: z.string().optional(),
 	instagram: z.string().optional(),
+	whatsapp: whatsappNumberSchema.optional(),
 	unlisted: z.boolean().optional(),
 	imageUrl: z.string().optional(),
 	imagePublicId: z.string().optional()
@@ -214,16 +229,21 @@ export const verifyBankAccountBodySchema = z.object({
 
 export type VerifyBankAccountBody = z.infer<typeof verifyBankAccountBodySchema>;
 
+const categoryDescription = z
+	.string()
+	.optional()
+	.transform(value => value || undefined);
+
 export const createCategoryBodySchema = z.object({
 	name: z.string().min(1),
-	description: z.string().min(1)
+	description: categoryDescription
 });
 
 export type CreateCategoryBody = z.infer<typeof createCategoryBodySchema>;
 
 export const updateCategoryBodySchema = z.object({
 	name: z.string().min(1),
-	description: z.string().min(1)
+	description: categoryDescription
 });
 export type UpdateCategoryBody = z.infer<typeof updateCategoryBodySchema>;
 
@@ -268,8 +288,15 @@ export type UpdateOrderBody = z.infer<typeof updateOrderSchema>;
 // ─── Current User ───────────────────────────────────────────────────────────
 
 export const updateUserBodySchema = z.object({
-	name: z.string(),
+	name: z.string()
+});
+
+export const updateEmailBodySchema = z.object({
 	email: z.string().email()
+});
+
+export const confirmUpdateEmailBodySchema = z.object({
+	code: z.string()
 });
 
 export type UpdateUserBody = z.infer<typeof updateUserBodySchema>;
@@ -338,6 +365,7 @@ export const adminUpdateStoreBodySchema = z.object({
 	website: z.string().optional(),
 	twitter: z.string().optional(),
 	instagram: z.string().optional(),
+	whatsapp: whatsappNumberSchema.optional(),
 	unlisted: z.boolean().optional(),
 	imageUrl: z.string().optional(),
 	imagePublicId: z.string().optional()
@@ -459,6 +487,10 @@ export type SearchQuery = z.infer<typeof searchQuerySchema>;
 export const userFiltersSchema = z.object({
 	search: z.string().optional(),
 	suspended: z
+		.union([z.boolean(), z.enum(['true', 'false'])])
+		.transform(val => (typeof val === 'string' ? val === 'true' : val))
+		.optional(),
+	isAnonymous: z
 		.union([z.boolean(), z.enum(['true', 'false'])])
 		.transform(val => (typeof val === 'string' ? val === 'true' : val))
 		.optional(),

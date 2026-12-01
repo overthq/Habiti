@@ -20,6 +20,7 @@ import Product from '../screens/Product';
 import Verify from '../screens/Verify';
 import Carts from '../screens/Carts';
 import AccountSettings from '../screens/AccountSettings';
+import UpdateEmail from '../screens/UpdateEmail';
 import Addresses from '../screens/Addresses';
 import EditAddress from '../screens/EditAddress';
 import NotificationSettings from '../screens/NotificationSettings';
@@ -239,6 +240,11 @@ const ProfileStack = () => {
 				name='Profile.AccountSettings'
 				component={AccountSettings}
 				options={{ headerTitle: 'Manage Account' }}
+			/>
+			<ProfileNavigator.Screen
+				name='Profile.UpdateEmail'
+				component={UpdateEmail}
+				options={{ headerTitle: 'Email' }}
 			/>
 		</ProfileNavigator.Navigator>
 	);
