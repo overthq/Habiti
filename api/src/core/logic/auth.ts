@@ -254,7 +254,8 @@ export const rotateRefreshToken = async (
 				data: { revoked: true }
 			});
 
-			throw new LogicError('TokenReused');
+			// Thrown below instead: throwing here would undo the revocation.
+			return null;
 		}
 
 		if (new Date() > stored.expiresAt) {
@@ -305,20 +306,26 @@ export const rotateRefreshToken = async (
 			newRefreshTokenJwt: newJwt,
 			user: stored.user
 		};
-	}).catch(async (error: unknown) => {
-		// Reuse detection revokes the session in the DB; deny-list it too so
-		// access tokens already issued under it die now instead of living out
-		// their 10-minute TTL.
-		if (
-			error instanceof LogicError &&
-			error.code === 'TokenReused' &&
-			decoded.sessionId
-		) {
-			await SessionData.denySession(c.var.redis, decoded.sessionId);
-		}
+	})
+		.then(rotated => {
+			if (!rotated) throw new LogicError('TokenReused');
 
-		throw error;
-	});
+			return rotated;
+		})
+		.catch(async (error: unknown) => {
+			// Reuse detection revokes the session in the DB; deny-list it too so
+			// access tokens already issued under it die now instead of living out
+			// their 10-minute TTL.
+			if (
+				error instanceof LogicError &&
+				error.code === 'TokenReused' &&
+				decoded.sessionId
+			) {
+				await SessionData.denySession(c.var.redis, decoded.sessionId);
+			}
+
+			throw error;
+		});
 
 	const { userId, sessionId, newRefreshTokenJwt, user } = rotation;
 
@@ -504,7 +511,8 @@ export const rotateAdminRefreshToken = async (
 				data: { revoked: true }
 			});
 
-			throw new LogicError('TokenReused');
+			// Thrown below instead: throwing here would undo the revocation.
+			return null;
 		}
 
 		if (new Date() > stored.expiresAt) {
@@ -551,17 +559,23 @@ export const rotateAdminRefreshToken = async (
 			sessionId: stored.sessionId,
 			refreshToken: newJwt
 		};
-	}).catch(async (error: unknown) => {
-		if (
-			error instanceof LogicError &&
-			error.code === 'TokenReused' &&
-			decoded.sessionId
-		) {
-			await SessionData.denySession(c.var.redis, decoded.sessionId);
-		}
+	})
+		.then(rotated => {
+			if (!rotated) throw new LogicError('TokenReused');
 
-		throw error;
-	});
+			return rotated;
+		})
+		.catch(async (error: unknown) => {
+			if (
+				error instanceof LogicError &&
+				error.code === 'TokenReused' &&
+				decoded.sessionId
+			) {
+				await SessionData.denySession(c.var.redis, decoded.sessionId);
+			}
+
+			throw error;
+		});
 
 	const admin = await c.var.prisma.admin.findUnique({
 		where: { id: result.adminId }
