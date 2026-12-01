@@ -1,0 +1,27 @@
+name: Release source
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  release-source:
+    name: Check release source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require develop or hotfix/*
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ]; then
+            case "$HEAD_REF" in
+              develop | hotfix/*) exit 0 ;;
+            esac
+          fi
+          echo "::error::PRs into main must come from develop or hotfix/*. Retarget this PR to develop."
+          exit 1

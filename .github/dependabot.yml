@@ -6,14 +6,10 @@ updates:
     schedule:
       interval: "daily"
   - package-ecosystem: "npm"
-    directory: "/app"
+    directory: "/apps/app"
     schedule:
       interval: "daily"
   - package-ecosystem: "npm"
-    directory: "/auth"
-    schedule:
-      interval: "daily"
-  - package-ecosystem: "npm"
-    directory: "/dashboard"
+    directory: "/apps/dashboard"
     schedule:
       interval: "daily"

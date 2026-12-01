@@ -18,11 +18,14 @@ jobs:
       - uses: dorny/paths-filter@v3
         id: filter
         with:
+          base: ${{ github.ref_name }}
           filters: |
             app:
               - 'apps/app/**'
+              - 'packages/**'
             dashboard:
               - 'apps/dashboard/**'
+              - 'packages/**'
 
   deploy-app:
     needs: changes

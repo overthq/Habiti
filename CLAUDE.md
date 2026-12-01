@@ -163,6 +163,7 @@ api/
 
 ## Workflow
 - Never stage changes, create a commit or push changes up automatically.
+- Branch from `develop` and target PRs at it (squash merge). `main` is production: it takes merge commits from `develop`, and every push to it deploys. Before cutting a release, making a hotfix or stacking PRs, read `.github/CONTRIBUTING.md`.
 
 ### Philosophy
 
