@@ -35,7 +35,7 @@
 		"@prisma/client": "7",
 		"@prisma/instrumentation": "^7.1.0",
 		"@sentry/bun": "^11.20.0",
-		"@sentry/cli": "^2.41.1",
+		"@sentry/cli": "^3.8.2",
 		"argon2": "^0.45.2",
 		"axios": "^1.21.1",
 		"cloudinary": "^2.11.0",
