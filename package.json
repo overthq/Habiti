@@ -17,11 +17,13 @@
 		"dev:api": "bun run --cwd api dev",
 		"dev:web": "bun run --cwd apps/web dev",
 		"dev:admin": "bun run --cwd apps/admin dev",
+		"lint": "biome lint --error-on-warnings",
 		"postinstall": "husky",
 		"load-bank-list": "bun run scripts/load-banks"
 	},
 	"lint-staged": {
 		"*.{ts,tsx}": [
+			"biome lint --no-errors-on-unmatched",
 			"prettier --write"
 		]
 	},
@@ -34,6 +36,7 @@
 		"solid-js": "^1.9.17"
 	},
 	"devDependencies": {
+		"@biomejs/biome": "^2.6.9",
 		"@types/bun": "^1.2.22",
 		"@types/node": "^20",
 		"husky": "^9.1.7",

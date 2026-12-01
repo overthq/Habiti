@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { getCart } from '@habiti/data';
-import React from 'react';
 import { Button } from '@/components/ui/button';
 import CartContextWrapper, { useCart } from '@/contexts/CartContext';
 import { formatNaira } from '@/utils/currency';
