@@ -1,15 +1,14 @@
 version: 2
 
 updates:
-  - package-ecosystem: "npm"
-    directory: "/"
+  - package-ecosystem: "bun"
+    directories:
+      - "/"
+      - "/api"
     schedule:
-      interval: "daily"
-  - package-ecosystem: "npm"
-    directory: "/apps/app"
-    schedule:
-      interval: "daily"
-  - package-ecosystem: "npm"
-    directory: "/apps/dashboard"
-    schedule:
-      interval: "daily"
+      interval: "weekly"
+    groups:
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
