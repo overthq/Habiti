@@ -24,9 +24,17 @@ async function completeStalePickups() {
 	);
 
 	for (const order of staleOrders) {
-		await runSerializable(prisma, tx =>
-			updateOrderStatus(tx, order, OrderStatus.Completed)
-		);
+		const completed = await runSerializable(prisma, async tx => {
+			const current = await tx.order.findUnique({ where: { id: order.id } });
+
+			if (current?.status !== OrderStatus.ReadyForPickup) return false;
+
+			await updateOrderStatus(tx, current, OrderStatus.Completed);
+
+			return true;
+		});
+
+		if (!completed) continue;
 
 		console.log(`Completed order ${order.id} (store: ${order.storeId})`);
 	}

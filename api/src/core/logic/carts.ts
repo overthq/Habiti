@@ -194,7 +194,9 @@ export const updateCartProductQuantity = async (
 };
 
 export const calculatePaystackFee = (subTotal: number) => {
-	return Math.min(200000, 0.015 * subTotal + (subTotal >= 250000 ? 10000 : 0));
+	const percentage = Math.floor((subTotal * 15) / 1000);
+
+	return Math.min(200000, percentage + (subTotal >= 250000 ? 10000 : 0));
 };
 
 export const calculateHabitiFee = () => 100_00;

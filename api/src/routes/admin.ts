@@ -178,9 +178,9 @@ admin.post(
 	'/orders/bulk',
 	zValidator('json', Schemas.bulkOrderUpdateSchema, zodHook),
 	async c => {
-		const { ids, field, value } = c.req.valid('json');
+		const { ids, value } = c.req.valid('json');
 
-		const result = await AdminLogic.bulkUpdateOrders(c, ids, field, value);
+		const result = await AdminLogic.bulkUpdateOrders(c, ids, value);
 		return c.json(result);
 	}
 );
