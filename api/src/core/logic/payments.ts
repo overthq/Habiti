@@ -271,8 +271,15 @@ export const handleChargeSuccess = async (
 		);
 	}
 
-	if (charge.card) {
-		await CardData.storeCard(c.var.prisma, charge.card);
+	if (charge.orderId && charge.card) {
+		const order = await c.var.prisma.order.findUnique({
+			where: { id: charge.orderId },
+			select: { userId: true }
+		});
+
+		if (order) {
+			await CardData.storeCard(c.var.prisma, order.userId, charge.card);
+		}
 	}
 
 	return true;

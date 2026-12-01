@@ -73,8 +73,8 @@ const event = (id: number | undefined, type = 'charge.success') => ({
 	}
 });
 
-// A card charge, which the handler tries to store -- and which fails here,
-// because the fake Prisma has no `card` model.
+// A card charge for an order, which fails here because the fake Prisma has no
+// `order` model.
 const failingEvent = (id: number) => ({
 	event: 'charge.success',
 	data: {
@@ -91,7 +91,7 @@ const failingEvent = (id: number) => ({
 			bank: 'Test Bank',
 			country_code: 'NG'
 		},
-		metadata: null
+		metadata: { orderId: 'order-1' }
 	}
 });
 
@@ -147,7 +147,7 @@ describe('POST /webhooks/paystack', () => {
 		await settle();
 
 		// The models whose absence made the first attempt fail.
-		models.user = { findUnique: mock(async () => ({ id: 'user-1' })) };
+		models.order = { findUnique: mock(async () => ({ userId: 'user-1' })) };
 		models.card = { upsert: mock(async () => ({})) };
 
 		const retry = await post(app, failingEvent(999));

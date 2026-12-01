@@ -13,7 +13,10 @@ import {
 	saveUserPushToken,
 	unfollowStore,
 	updateCartProductQuantity,
+	confirmUpdateEmail,
+	resendUpdateEmailCode,
 	updateCurrentUser,
+	updateEmail,
 	updateUserDeliveryAddress,
 	type AddToCartBody,
 	type AddressBody,
@@ -187,5 +190,24 @@ export const useDeletePushTokenMutation = () => {
 		}
 	});
 };
+
+export const useUpdateEmailMutation = () =>
+	useMutation({ mutationFn: updateEmail });
+
+export const useConfirmUpdateEmailMutation = () => {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: confirmUpdateEmail,
+		onSuccess: ({ step }) => {
+			if (step === 'done') {
+				return queryClient.invalidateQueries({ queryKey: ['user'] });
+			}
+		}
+	});
+};
+
+export const useResendUpdateEmailCodeMutation = () =>
+	useMutation({ mutationFn: resendUpdateEmailCode });
 
 export const useEditProfileMutation = useUpdateCurrentUserMutation;

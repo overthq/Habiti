@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useForm } from 'react-hook-form';
 import { HeaderButton } from '@react-navigation/elements';
 import {
@@ -104,6 +104,30 @@ const AccountSettingsMain: React.FC<AccountSettingsMainProps> = ({
 
 			<FormInput name='name' label='Name' control={control} />
 
+			<Spacer y={16} />
+
+			<Pressable
+				accessibilityRole='button'
+				onPress={() =>
+					navigation.navigate('Profile.UpdateEmail', {
+						currentEmail: currentUser.email
+					})
+				}
+			>
+				<Typography size='small' weight='medium'>
+					Email address
+				</Typography>
+				<Spacer y={4} />
+				<View style={styles.row}>
+					<Typography variant='secondary'>
+						{currentUser.email ?? 'No email added'}
+					</Typography>
+					<Typography weight='medium'>
+						{currentUser.email ? 'Change' : 'Add'}
+					</Typography>
+				</View>
+			</Pressable>
+
 			<Spacer y={24} />
 
 			<Separator />
@@ -125,5 +149,13 @@ const AccountSettingsMain: React.FC<AccountSettingsMainProps> = ({
 		</Screen>
 	);
 };
+
+const styles = StyleSheet.create({
+	row: {
+		flexDirection: 'row',
+		justifyContent: 'space-between',
+		gap: 16
+	}
+});
 
 export default AccountSettings;

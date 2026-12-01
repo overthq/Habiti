@@ -32,7 +32,10 @@ import {
 	updateCurrentStoreOrder,
 	updateCurrentStoreProduct,
 	updateCurrentStoreProductCategories,
+	confirmUpdateEmail,
+	resendUpdateEmailCode,
 	updateCurrentUser,
+	updateEmail,
 	verifyCurrentStoreBankAccount,
 	type AddressBody,
 	type CategoryBody,
@@ -290,6 +293,27 @@ export const useUpdateCurrentUserMutation = () => {
 		}
 	});
 };
+
+export const useUpdateEmailMutation = () =>
+	useMutation({ mutationFn: updateEmail });
+
+export const useConfirmUpdateEmailMutation = () => {
+	const queryClient = useQueryClient();
+
+	return useMutation({
+		mutationFn: confirmUpdateEmail,
+		onSuccess: ({ step }) => {
+			if (step === 'done') {
+				return queryClient.invalidateQueries({
+					queryKey: ['users', 'current']
+				});
+			}
+		}
+	});
+};
+
+export const useResendUpdateEmailCodeMutation = () =>
+	useMutation({ mutationFn: resendUpdateEmailCode });
 
 export const useEditProfileMutation = useUpdateCurrentUserMutation;
 

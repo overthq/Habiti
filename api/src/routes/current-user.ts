@@ -4,6 +4,7 @@ import { zValidator } from '@hono/zod-validator';
 import type { AppEnv } from '../types/hono';
 import { zodHook } from '../utils/validation';
 import { authenticate, requireFullAccount } from '../middleware/auth';
+import { rateLimit } from '../middleware/rateLimit';
 import { hydrateQuery } from '../utils/queries';
 import * as UserLogic from '../core/logic/users';
 import * as ProductLogic from '../core/logic/products';
@@ -33,6 +34,41 @@ currentUser.put(
 		const updatedUser = await UserLogic.updateCurrentUser(c, { name });
 		return c.json({ user: updatedUser });
 	}
+);
+
+const updateEmailLimiter = rateLimit({
+	prefix: 'users:update-email',
+	windowSec: 60 * 60,
+	limit: 5,
+	keyGenerator: c => `user:${c.var.auth?.id}`
+});
+
+currentUser.post(
+	'/update-email',
+	requireFullAccount,
+	updateEmailLimiter,
+	zValidator('json', Schemas.updateEmailBodySchema, zodHook),
+	async c => {
+		const { email } = c.req.valid('json');
+		return c.json(await UserLogic.startEmailUpdate(c, email));
+	}
+);
+
+currentUser.post(
+	'/update-email/confirm',
+	requireFullAccount,
+	zValidator('json', Schemas.confirmUpdateEmailBodySchema, zodHook),
+	async c => {
+		const { code } = c.req.valid('json');
+		return c.json(await UserLogic.confirmEmailUpdate(c, code));
+	}
+);
+
+currentUser.post(
+	'/update-email/resend',
+	requireFullAccount,
+	updateEmailLimiter,
+	async c => c.json(await UserLogic.resendEmailUpdateCode(c))
 );
 
 currentUser.delete('/', requireFullAccount, async c => {

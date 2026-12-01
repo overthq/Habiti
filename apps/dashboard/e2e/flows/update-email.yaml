@@ -1,0 +1,41 @@
+# scenario: merchant
+appId: app.habiti.dashboard.dev
+---
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      EMAIL: ${MERCHANT_EMAIL}
+- evalScript: ${output.newEmail = 'changed-' + MERCHANT_EMAIL}
+
+- tapOn: Profile
+- tapOn: Manage Account
+- tapOn: Email address.*
+- tapOn: New email
+- inputText: ${output.newEmail}
+- tapOn: Continue
+- extendedWaitUntil:
+    visible: We sent a code to ${MERCHANT_EMAIL}
+    timeout: 10000
+- runScript:
+    file: ../subflows/verification-code.js
+    env:
+      EMAIL: ${MERCHANT_EMAIL}
+- inputText: ${output.code}
+- tapOn:
+    text: Confirm
+    index: 0
+- extendedWaitUntil:
+    visible: We sent a code to ${output.newEmail}
+    timeout: 10000
+- runScript:
+    file: ../subflows/verification-code.js
+    env:
+      EMAIL: ${output.newEmail}
+- inputText: ${output.code}
+- tapOn:
+    text: Confirm
+    index: 0
+- tapOn: OK
+- extendedWaitUntil:
+    visible: .*${output.newEmail}.*
+    timeout: 10000
