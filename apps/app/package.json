@@ -47,7 +47,7 @@
 		"react-hook-form": "^7.72.1",
 		"react-native": "0.88.1",
 		"react-native-gesture-handler": "~3.3.0",
-		"react-native-keyboard-controller": "1.22.7",
+		"react-native-keyboard-controller": "1.24.0",
 		"react-native-pager": "^0.0.3",
 		"react-native-pager-view": "9.0.7",
 		"react-native-reanimated": "4.7.1",
