@@ -163,4 +163,47 @@ suite('a store can only change what it owns', () => {
 		expect(renamed.status).toBe(200);
 		expect(deleted.status).toBe(204);
 	});
+
+	test("a guest cannot add to a shopper's cart", async () => {
+		const { store, products, cart } = await scenarios.shopperWithCart(prisma);
+		const contents = () =>
+			prisma.cartProduct.findMany({
+				where: { cartId: cart.id },
+				orderBy: { productId: 'asc' }
+			});
+		const before = await contents();
+
+		const res = await app.request('/carts/products', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({
+				storeId: store.id,
+				productId: products[0].id,
+				quantity: 4,
+				cartId: cart.id
+			})
+		});
+
+		expect(res.status).toBe(200);
+		expect((await res.json()).cartProduct.cartId).not.toBe(cart.id);
+		expect(await contents()).toEqual(before);
+	});
+
+	test('a guest keeps adding to their own cart', async () => {
+		const { store, products } = await scenarios.storeWithProducts(prisma);
+		const cart = await prisma.cart.create({ data: { storeId: store.id } });
+
+		const res = await app.request('/carts/products', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({
+				storeId: store.id,
+				productId: products[0].id,
+				quantity: 1,
+				cartId: cart.id
+			})
+		});
+
+		expect((await res.json()).cartProduct.cartId).toBe(cart.id);
+	});
 });
