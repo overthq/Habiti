@@ -62,8 +62,39 @@ interface OrderBeforeUpdate {
 	storeId: string;
 	userId: string;
 	total: number;
+	serviceFee: number;
 	status: OrderStatus;
 }
+
+export const recordOrderPayment = async (
+	tx: TransactionClient,
+	order: Omit<OrderBeforeUpdate, 'status'>,
+	webhookEventId?: string | null
+) => {
+	const payment = await moveMoney(tx, {
+		key: `order:${order.id}:paid`,
+		reason: LedgerReason.OrderPaid,
+		amount: BigInt(order.total),
+		from: { kind: AccountKind.PlatformCash },
+		to: { kind: AccountKind.Unrealized, storeId: order.storeId },
+		description: 'Payment confirmed',
+		orderId: order.id,
+		webhookEventId
+	});
+
+	if (payment && order.serviceFee > 0) {
+		await moveMoney(tx, {
+			key: `order:${order.id}:paid:fee`,
+			reason: LedgerReason.OrderPaid,
+			amount: BigInt(order.serviceFee),
+			from: { kind: AccountKind.PlatformCash },
+			to: { kind: AccountKind.PlatformFeeRevenue },
+			description: 'Service fee',
+			orderId: order.id,
+			webhookEventId
+		});
+	}
+};
 
 // Changes an order's status and moves the store's money to match, in the
 // caller's transaction, so an order can never advance without its money.
@@ -84,7 +115,12 @@ export const updateOrderStatus = async (
 
 	const unrealized = { kind: AccountKind.Unrealized, storeId: order.storeId };
 
-	if (status === OrderStatus.Completed) {
+	if (
+		status === OrderStatus.Pending &&
+		order.status === OrderStatus.PaymentPending
+	) {
+		await recordOrderPayment(tx, order);
+	} else if (status === OrderStatus.Completed) {
 		await moveMoney(tx, {
 			key: `order:${order.id}:completed`,
 			reason: LedgerReason.OrderCompleted,

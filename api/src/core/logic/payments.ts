@@ -1,8 +1,6 @@
 import type { Context } from 'hono';
 
 import {
-	AccountKind,
-	LedgerReason,
 	OrderStatus,
 	PayoutStatus,
 	PushTokenType
@@ -12,7 +10,6 @@ import { env } from '../../config/env';
 import * as CardData from '../data/cards';
 import * as OrderData from '../data/orders';
 import * as TransactionData from '../data/transactions';
-import { moveMoney } from '../data/ledger';
 import * as PushTokenData from '../data/pushTokens';
 import {
 	deriveExternalId,
@@ -123,29 +120,7 @@ export const transitionOrderToPending = async (
 		// Recorded for any paid order, not just one that was PaymentPending:
 		// replaying a charge is how an order that advanced without its payment
 		// gets repaired.
-		const payment = await moveMoney(tx, {
-			key: `order:${order.id}:paid`,
-			reason: LedgerReason.OrderPaid,
-			amount: BigInt(order.total),
-			from: { kind: AccountKind.PlatformCash },
-			to: { kind: AccountKind.Unrealized, storeId: order.storeId },
-			description: 'Payment confirmed',
-			orderId: order.id,
-			webhookEventId
-		});
-
-		if (payment && order.serviceFee > 0) {
-			await moveMoney(tx, {
-				key: `order:${order.id}:paid:fee`,
-				reason: LedgerReason.OrderPaid,
-				amount: BigInt(order.serviceFee),
-				from: { kind: AccountKind.PlatformCash },
-				to: { kind: AccountKind.PlatformFeeRevenue },
-				description: 'Service fee',
-				orderId: order.id,
-				webhookEventId
-			});
-		}
+		await OrderData.recordOrderPayment(tx, order, webhookEventId);
 
 		return order;
 	});

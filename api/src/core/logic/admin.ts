@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 
 import * as AuthLogic from './auth';
+import * as OrderLogic from './orders';
 import * as AdminSessionData from '../data/adminSessions';
 import * as SessionData from '../data/sessions';
 import type { AppEnv } from '../../types/hono';
@@ -115,16 +116,22 @@ export const bulkDeleteUsers = async (c: Context<AppEnv>, ids: string[]) => {
 export const bulkUpdateOrders = async (
 	c: Context<AppEnv>,
 	ids: string[],
-	field: 'status',
-	value: OrderStatus
+	status: OrderStatus
 ) => {
-	return c.var.prisma.$transaction(async prisma => {
-		const result = await prisma.order.updateMany({
-			where: { id: { in: ids } },
-			data: { [field]: value }
-		});
-		return { count: result.count };
-	});
+	let count = 0;
+
+	for (const orderId of ids) {
+		try {
+			await OrderLogic.updateOrderStatus(c, { orderId, status });
+			count++;
+		} catch (error) {
+			c.var.logger.warn({ err: error, orderId }, 'order.bulk_update_skipped');
+
+			if (!(error instanceof LogicError)) throw error;
+		}
+	}
+
+	return { count };
 };
 
 export const bulkDeleteOrders = async (c: Context<AppEnv>, ids: string[]) => {
