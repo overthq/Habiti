@@ -25,16 +25,17 @@ currentUser.get('/', async c => {
 
 currentUser.put(
 	'/',
+	requireFullAccount,
 	zValidator('json', Schemas.updateUserBodySchema, zodHook),
 	async c => {
-		const { name, email } = c.req.valid('json');
+		const { name } = c.req.valid('json');
 
-		const updatedUser = await UserLogic.updateCurrentUser(c, { name, email });
+		const updatedUser = await UserLogic.updateCurrentUser(c, { name });
 		return c.json({ user: updatedUser });
 	}
 );
 
-currentUser.delete('/', async c => {
+currentUser.delete('/', requireFullAccount, async c => {
 	await UserLogic.deleteCurrentUser(c);
 	return c.body(null, 204);
 });
@@ -96,6 +97,7 @@ currentUser.get('/delivery-addresses', async c => {
 
 currentUser.post(
 	'/delivery-addresses',
+	requireFullAccount,
 	zValidator('json', Schemas.createAddressBodySchema, zodHook),
 	async c => {
 		const body = c.req.valid('json');
@@ -106,6 +108,7 @@ currentUser.post(
 
 currentUser.put(
 	'/delivery-addresses/:id',
+	requireFullAccount,
 	zValidator('json', Schemas.updateAddressBodySchema, zodHook),
 	async c => {
 		const body = c.req.valid('json');
@@ -155,6 +158,7 @@ currentUser.post('/orders/:id/confirm-pickup', async c => {
 
 currentUser.post(
 	'/cards/authorize',
+	requireFullAccount,
 	zValidator('json', Schemas.authorizeCardBodySchema, zodHook),
 	async c => {
 		const { orderId } = c.req.valid('json');

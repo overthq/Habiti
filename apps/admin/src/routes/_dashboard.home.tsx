@@ -59,6 +59,14 @@ function Home() {
 				</Card>
 				<Card>
 					<CardHeader>
+						<CardDescription>Guests</CardDescription>
+						<CardTitle className='@[250px]/card:text-3xl text-2xl font-semibold tabular-nums'>
+							{overview.totalGuests}
+						</CardTitle>
+					</CardHeader>
+				</Card>
+				<Card>
+					<CardHeader>
 						<CardDescription>Total Revenue</CardDescription>
 						<CardTitle className='@[250px]/card:text-3xl text-2xl font-semibold tabular-nums'>
 							{formatNaira(overview.totalRevenue)}

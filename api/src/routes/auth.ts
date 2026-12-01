@@ -110,18 +110,26 @@ auth.post(
 		// Single-use: a code that has authenticated once must not work again.
 		await AuthLogic.deleteVerificationCode(c, email);
 
-		const user = await UserLogic.getUserByEmail(c, email);
+		const existingUser = await UserLogic.getUserByEmail(c, email);
 
-		if (!user) {
+		if (!existingUser) {
 			throw new LogicError(LogicErrorCode.UserNotFound);
 		}
 
 		// A guest signing in to an account adopts their anonymous data.
 		const anonymousCaller = await UserLogic.getAnonymousCaller(c);
 
-		if (anonymousCaller && anonymousCaller.id !== user.id) {
-			await UserLogic.mergeAnonymousUser(c, anonymousCaller.id, user.id);
+		if (anonymousCaller && anonymousCaller.id !== existingUser.id) {
+			await UserLogic.mergeAnonymousUser(
+				c,
+				anonymousCaller.id,
+				existingUser.id
+			);
 		}
+
+		const user = existingUser.isAnonymous
+			? await UserLogic.claimGuestByEmail(c, existingUser.id)
+			: existingUser;
 
 		const refreshResult = await AuthLogic.generateRefreshToken(
 			c,

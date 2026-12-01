@@ -27,7 +27,6 @@ interface EditProfileMainProps {
 
 interface EditProfileFormValues {
 	name: string;
-	email: string;
 }
 
 const EditProfileMain: React.FC<EditProfileMainProps> = ({
@@ -38,8 +37,7 @@ const EditProfileMain: React.FC<EditProfileMainProps> = ({
 
 	const { control, handleSubmit, formState } = useForm<EditProfileFormValues>({
 		defaultValues: {
-			name: currentUser.name,
-			email: currentUser.email ?? ''
+			name: currentUser.name
 		}
 	});
 
@@ -76,10 +74,6 @@ const EditProfileMain: React.FC<EditProfileMainProps> = ({
 			<Spacer y={16} />
 
 			<FormInput name='name' label='Name' control={control} />
-
-			<Spacer y={12} />
-
-			<FormInput name='email' label='Email address' control={control} />
 		</Screen>
 	);
 };

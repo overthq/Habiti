@@ -129,3 +129,20 @@ test('keeps draft products out of the storefront', async ({ page }) => {
 		.fill(draft.name);
 	await expect(page.getByText('No results found')).toBeVisible();
 });
+
+test("keeps a guest's follow after they sign in", async ({ page }) => {
+	const { store } = scenario('storeWithProducts');
+	const { shopper } = scenario('shopperWithCart');
+
+	await page.goto(`/store/${store.id}`);
+	await page.getByRole('button', { name: 'Follow', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Following' })).toBeVisible();
+
+	await signIn(page, shopper.email);
+	await page.goto('/profile');
+	await expect(
+		page
+			.getByRole('region', { name: 'Followed stores' })
+			.getByRole('link', { name: new RegExp(store.name) })
+	).toBeVisible();
+});

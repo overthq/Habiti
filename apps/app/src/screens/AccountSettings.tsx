@@ -39,7 +39,6 @@ interface AccountSettingsMainProps {
 
 interface AccountSettingsFormValues {
 	name: string;
-	email: string;
 }
 
 const AccountSettingsMain: React.FC<AccountSettingsMainProps> = ({
@@ -52,8 +51,7 @@ const AccountSettingsMain: React.FC<AccountSettingsMainProps> = ({
 	const { control, handleSubmit, formState } =
 		useForm<AccountSettingsFormValues>({
 			defaultValues: {
-				name: currentUser.name,
-				email: currentUser.email ?? ''
+				name: currentUser.name
 			}
 		});
 
@@ -105,10 +103,6 @@ const AccountSettingsMain: React.FC<AccountSettingsMainProps> = ({
 			<Spacer y={16} />
 
 			<FormInput name='name' label='Name' control={control} />
-
-			<Spacer y={12} />
-
-			<FormInput name='email' label='Email address' control={control} />
 
 			<Spacer y={24} />
 

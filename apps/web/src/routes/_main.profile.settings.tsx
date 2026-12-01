@@ -33,8 +33,7 @@ export const Route = createFileRoute('/_main/profile/settings')({
 });
 
 const profileFormSchema = z.object({
-	name: z.string(),
-	email: z.string().email()
+	name: z.string()
 });
 
 interface AccountTabProps {
@@ -48,8 +47,7 @@ const AccountTab: React.FC<AccountTabProps> = ({ user }) => {
 	const form = useForm<z.infer<typeof profileFormSchema>>({
 		resolver: zodResolver(profileFormSchema),
 		defaultValues: {
-			name: user.name,
-			email: user.email ?? ''
+			name: user.name
 		}
 	});
 
