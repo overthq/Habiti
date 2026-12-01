@@ -16,7 +16,7 @@
 		"@habiti/common": "workspace:*",
 		"@habiti/data": "workspace:*",
 		"@habiti/components": "workspace:*",
-		"@hookform/resolvers": "^5.0.1",
+		"@hookform/resolvers": "^7.0.9",
 		"@react-native-async-storage/async-storage": "2.2.0",
 		"@react-native-masked-view/masked-view": "0.3.2",
 		"@react-navigation/bottom-tabs": "^7.18.14",
