@@ -149,7 +149,10 @@ export const createPayoutTransaction = async (
 		});
 	} catch (error) {
 		const axiosError = error as {
-			response?: { status?: number };
+			response?: {
+				status?: number;
+				data?: { status?: unknown; message?: unknown; code?: unknown };
+			};
 			code?: string;
 			message?: string;
 		};
@@ -164,30 +167,48 @@ export const createPayoutTransaction = async (
 			errorMessage: axiosError.message
 		};
 
-		c.var.logger.error({ ...context }, 'payout.payAccount_failed');
+		const httpStatus = axiosError.response?.status ?? 0;
+		const body = axiosError.response?.data;
+
+		// A complaint about the reference can mean an earlier attempt got through.
+		const rejected =
+			httpStatus >= 400 &&
+			httpStatus < 500 &&
+			httpStatus !== 408 &&
+			body?.status === false &&
+			!/reference/i.test(`${body.code ?? ''} ${body.message ?? ''}`);
+
+		c.var.logger.error(
+			{ ...context },
+			rejected ? 'payout.payAccount_failed' : 'payout.payAccount_unconfirmed'
+		);
 
 		Sentry.captureException(error, {
 			tags: { feature: 'payout', storeId },
 			extra: context
 		});
 
-		try {
-			await TransactionData.markTransferFailed(c.var.prisma, payout.id, {
-				failureReason: axiosError.message ?? 'Payout request failed'
-			});
-		} catch (reversalError) {
-			c.var.logger.error(
-				{ ...context, err: reversalError },
-				'payout.reversal_failed'
-			);
+		// Unless Paystack rejected it, the transfer may still go through. The money
+		// stays pending until a webhook or `reconcile-payouts` settles it.
+		if (rejected) {
+			try {
+				await TransactionData.markTransferFailed(c.var.prisma, payout.id, {
+					failureReason: axiosError.message ?? 'Payout request failed'
+				});
+			} catch (reversalError) {
+				c.var.logger.error(
+					{ ...context, err: reversalError },
+					'payout.reversal_failed'
+				);
 
-			Sentry.captureException(reversalError, {
-				tags: { feature: 'payout', storeId, phase: 'reversal' },
-				extra: context
-			});
+				Sentry.captureException(reversalError, {
+					tags: { feature: 'payout', storeId, phase: 'reversal' },
+					extra: context
+				});
+			}
+
+			throw new LogicError('PayoutFailed');
 		}
-
-		throw new LogicError('PayoutFailed');
 	}
 
 	track(c, 'payout_created', storeId, {

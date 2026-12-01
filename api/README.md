@@ -17,6 +17,7 @@ bun dev:api
 Run from `api/`, on cron. Nothing schedules these in-process.
 
 - `bun run expire-pending-payments`: every few minutes. Cancels orders still in `PaymentPending` after 35 minutes (`PAYMENT_PENDING_EXPIRY_MINUTES`), restores their stock and notifies the shopper.
+- `bun run reconcile-payouts [--dry-run]`: every few minutes. Asks Paystack about payouts still `Processing` after 10 minutes and settles or fails them to match. Payouts unresolved after 24 hours are logged as `reconcile_payouts.stuck`; check them on the Paystack dashboard, then resolve them from the admin panel.
 
 ## Tracing
 

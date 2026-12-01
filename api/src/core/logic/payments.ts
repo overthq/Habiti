@@ -165,7 +165,7 @@ export const transitionOrderToPending = async (
 enum PaystackWebhookEvent {
 	ChargeSuccess = 'charge.success',
 	TransferSuccess = 'transfer.success',
-	TransferFailure = 'transfer.failure',
+	TransferFailed = 'transfer.failed',
 	TransferReversed = 'transfer.reversed',
 	// A shopper's checkout transfer, not a merchant payout.
 	BankTransferRejected = 'bank.transfer.rejected'
@@ -174,7 +174,7 @@ enum PaystackWebhookEvent {
 const PAYSTACK_SUPPORTED_WEBHOOK_EVENTS = [
 	PaystackWebhookEvent.ChargeSuccess,
 	PaystackWebhookEvent.TransferSuccess,
-	PaystackWebhookEvent.TransferFailure,
+	PaystackWebhookEvent.TransferFailed,
 	PaystackWebhookEvent.TransferReversed,
 	PaystackWebhookEvent.BankTransferRejected
 ];
@@ -207,7 +207,7 @@ export const handlePaystackWebhookEvent = async (
 				);
 			} else if (event === PaystackWebhookEvent.TransferSuccess) {
 				await handleTransferSuccess(c, data, webhookEventId);
-			} else if (event === PaystackWebhookEvent.TransferFailure) {
+			} else if (event === PaystackWebhookEvent.TransferFailed) {
 				await handleTransferFailure(c, data, webhookEventId);
 			} else if (event === PaystackWebhookEvent.TransferReversed) {
 				await handleTransferReversed(c, data, webhookEventId);
@@ -381,7 +381,9 @@ export const verifyTransaction = async (
 const TERMINAL_TRANSFER_FAILURE_STATUSES = new Set([
 	'failed',
 	'reversed',
-	'abandoned'
+	'abandoned',
+	'rejected',
+	'blocked'
 ]);
 
 export const verifyTransfer = async (

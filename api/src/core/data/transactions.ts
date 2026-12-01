@@ -70,6 +70,18 @@ export const getTransactionById = async (
 export const getPayoutById = async (prisma: PrismaClient, payoutId: string) =>
 	prisma.payout.findUnique({ where: { id: payoutId } });
 
+export const getProcessingPayouts = async (
+	prisma: PrismaClient,
+	createdBefore: Date
+) =>
+	prisma.payout.findMany({
+		where: {
+			status: PayoutStatus.Processing,
+			createdAt: { lt: createdBefore }
+		},
+		orderBy: { createdAt: 'asc' }
+	});
+
 // The transaction a merchant sees for a payout. Its id is not the payout's id.
 export const getPayoutTransaction = async (
 	prisma: PrismaClient,
