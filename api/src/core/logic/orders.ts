@@ -5,7 +5,8 @@ import {
 	UserPushToken,
 	Cart,
 	CartProduct,
-	Product
+	Product,
+	ProductStatus
 } from '../../generated/prisma/client';
 
 import * as CardLogic from './cards';
@@ -55,6 +56,17 @@ const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
 	}
 
 	validateCart(cart, c.var.auth.id);
+
+	const card = cardId
+		? await c.var.prisma.card.findUnique({
+				where: { id: cardId, userId: c.var.auth.id },
+				omit: { authorizationCode: false }
+			})
+		: null;
+
+	if (cardId && !card) {
+		throw new LogicError(LogicErrorCode.CardNotFound);
+	}
 
 	const { orderData, total } = OrderData.getOrderData(cart.products);
 	const transactionFee = calculatePaystackFee(total);
@@ -133,16 +145,7 @@ const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
 	let cardAuthorizationData: InitializeTransactionResponse['data'] | undefined =
 		undefined;
 
-	if (cardId) {
-		const card = await c.var.prisma.card.findUnique({
-			where: { id: cardId },
-			omit: { authorizationCode: false }
-		});
-
-		if (!card) {
-			throw new LogicError(LogicErrorCode.CardNotFound);
-		}
-
+	if (card) {
 		try {
 			await PaymentLogic.chargeAuthorization(c, {
 				email: card.email,
@@ -199,6 +202,14 @@ const validateCart = (
 	}
 
 	for (const { product, quantity } of cart.products) {
+		if (product.status !== ProductStatus.Active) {
+			throw new LogicError(LogicErrorCode.ProductNotFound);
+		}
+
+		if (product.storeId !== cart.storeId) {
+			throw new LogicError(LogicErrorCode.ProductStoreMismatch);
+		}
+
 		if (product.quantity < quantity) {
 			throw new LogicError(LogicErrorCode.InsufficientStock);
 		}

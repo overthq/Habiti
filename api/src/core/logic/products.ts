@@ -136,7 +136,13 @@ export const getProductById = async (c: Context<AppEnv>, productId: string) => {
 		throw new LogicError(LogicErrorCode.ProductNotFound);
 	}
 
-	if (product.status === ProductStatus.Archived && !c.var.isAdmin) {
+	const isVisible =
+		c.var.isAdmin ||
+		product.status === ProductStatus.Active ||
+		(product.status === ProductStatus.Draft &&
+			product.storeId === c.var.auth?.storeId);
+
+	if (!isVisible) {
 		throw new LogicError(LogicErrorCode.ProductNotFound);
 	}
 
