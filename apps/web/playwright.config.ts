@@ -18,6 +18,8 @@ export default defineConfig({
 	],
 	use: {
 		baseURL: 'http://localhost:3100',
+		// GitHub's runners ship Chrome, so CI skips downloading Chromium.
+		...(CI && { channel: 'chrome' }),
 		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure',
 		video: 'retain-on-failure'

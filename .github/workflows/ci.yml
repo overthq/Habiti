@@ -1,0 +1,180 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - develop
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+      web: ${{ steps.filter.outputs.web }}
+      admin: ${{ steps.filter.outputs.admin }}
+      app: ${{ steps.filter.outputs.app }}
+      dashboard: ${{ steps.filter.outputs.dashboard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            shared: &shared
+              - bun.lock
+              - package.json
+              - bunfig.toml
+              - .github/workflows/ci.yml
+            api:
+              - *shared
+              - 'api/**'
+              - .env.e2e
+            web:
+              - *shared
+              - 'apps/web/**'
+              - 'packages/data/**'
+              - .env.e2e
+            admin:
+              - *shared
+              - 'apps/admin/**'
+              - 'packages/data/**'
+              - 'packages/common/**'
+            app:
+              - *shared
+              - 'apps/app/**'
+              - 'packages/**'
+            dashboard:
+              - *shared
+              - 'apps/dashboard/**'
+              - 'packages/**'
+
+  checks:
+    name: Run static tests
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      API: ${{ needs.changes.outputs.api }}
+      WEB: ${{ needs.changes.outputs.web }}
+      ADMIN: ${{ needs.changes.outputs.admin }}
+      APP: ${{ needs.changes.outputs.app }}
+      DASHBOARD: ${{ needs.changes.outputs.dashboard }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile
+          if [ "$API" = true ] || [ "$DASHBOARD" = true ]; then
+            bun install --cwd api --frozen-lockfile
+            bun run --cwd api prisma generate
+          fi
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Typecheck
+        run: |
+          names=()
+          check() {
+            local name=$1
+            shift
+            { "$@" > "$RUNNER_TEMP/$name.log" 2>&1 && touch "$RUNNER_TEMP/$name.ok"; } &
+            names+=("$name")
+          }
+
+          if [ "$API" = true ]; then
+            check api sh -c 'bun run --cwd api tsc && bun run --cwd api tsc -p tests'
+          fi
+          if [ "$WEB" = true ]; then check web bun run --cwd apps/web tsc; fi
+          if [ "$ADMIN" = true ]; then check admin bun run --cwd apps/admin tsc; fi
+          if [ "$APP" = true ]; then check app bun run --cwd apps/app tsc; fi
+          if [ "$DASHBOARD" = true ]; then check dashboard bun run --cwd apps/dashboard tsc; fi
+          if [ "$API" = true ] || [ "$DASHBOARD" = true ]; then
+            check dashboard-e2e bunx tsc -p apps/dashboard/e2e/tsconfig.json
+          fi
+          wait
+
+          failed=0
+          for name in "${names[@]}"; do
+            echo "::group::$name"
+            cat "$RUNNER_TEMP/$name.log"
+            echo "::endgroup::"
+            if [ ! -f "$RUNNER_TEMP/$name.ok" ]; then
+              echo "::error::$name failed to typecheck"
+              failed=1
+            fi
+          done
+          exit $failed
+
+  e2e:
+    name: API tests and web e2e
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile
+          bun install --cwd api --frozen-lockfile
+      - name: Prepare the API
+        working-directory: api
+        run: |
+          echo 'DATABASE_URL=postgresql://postgres:postgres@localhost:5432/habiti_e2e?schema=public' > ../.env.e2e.local
+          bunx --bun prisma generate
+          bun run db:migrate:e2e
+      - name: Run API tests
+        working-directory: api
+        run: bun run test
+      - name: Install ffmpeg for Playwright videos
+        working-directory: apps/web
+        run: bunx playwright install ffmpeg
+      - name: Run Playwright
+        run: bun run e2e:web
+        env:
+          CI: true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: web-e2e-artifacts
+          path: .e2e-artifacts/web
+          retention-days: 7
+
+  ci:
+    name: CI
+    needs: [changes, checks, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require every needed job to pass
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
