@@ -1,3 +1,4 @@
 [test]
-root = "src"
-preload = ["./src/test/setup.ts"]
+root = "."
+pathIgnorePatterns = ["dist/**"]
+preload = ["./tests/setup.ts"]

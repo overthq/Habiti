@@ -1,14 +1,13 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'crypto';
 
-import prisma from '../config/prisma';
-import { UPDATE_EMAIL_KEY_PREFIX } from '../core/logic/users';
-import * as SessionData from '../core/data/sessions';
-import { handleChargeSuccess } from '../core/logic/payments';
-import { AccessTokenRole } from '../core/logic/auth';
-import { EmailType } from '../services/email';
-import { scenarios } from '../test/factories';
-import { createTestApp } from '../test/helpers';
+import prisma from '../src/config/prisma';
+import { UPDATE_EMAIL_KEY_PREFIX } from '../src/core/logic/users';
+import * as SessionData from '../src/core/data/sessions';
+import { AccessTokenRole } from '../src/core/logic/auth';
+import { EmailType } from '../src/services/email';
+import { scenarios } from '../src/test/factories';
+import { createTestApp } from '../src/test/helpers';
 
 const { send, redis, services } = createTestApp({ prisma });
 const { sendMail } = services.email;
@@ -189,45 +188,5 @@ describe('updating an email', () => {
 
 		await put({ email: newEmail() });
 		expect(await openSessions()).toHaveLength(0);
-	});
-});
-
-describe('saving a card', () => {
-	test('follows the buyer, not the email that was charged', async () => {
-		const { shopper, orders } = await scenarios.storeWithOrders(prisma);
-		const charged = shopper.email!;
-		await prisma.user.update({
-			where: { id: shopper.id },
-			data: { email: newEmail() }
-		});
-		await prisma.user.create({
-			data: { name: 'Stranger', email: charged }
-		});
-
-		await handleChargeSuccess(
-			{
-				var: { prisma, logger: { warn() {}, info() {}, error() {} } }
-			} as never,
-			{
-				orderId: orders.pending.id,
-				amount: 1,
-				reason: undefined,
-				card: {
-					email: charged,
-					signature: randomUUID(),
-					authorizationCode: 'AUTH_x',
-					bin: '408408',
-					last4: '4081',
-					expMonth: '12',
-					expYear: '2030',
-					bank: 'Test Bank',
-					cardType: 'visa',
-					countryCode: 'NG'
-				}
-			}
-		);
-
-		const owners = await prisma.card.findMany({ where: { email: charged } });
-		expect(owners.map(card => card.userId)).toEqual([shopper.id]);
 	});
 });

@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { randomUUID } from 'crypto';
 
-import prisma from '../config/prisma';
-import { getEmailCacheKey } from '../core/logic/auth';
-import { signInWithApple } from '../core/logic/users';
-import { getFeaturedProducts } from '../core/data/products';
-import { scenarios } from '../test/factories';
-import { createTestApp, signAccessToken } from '../test/helpers';
+import prisma from '../src/config/prisma';
+import { getEmailCacheKey } from '../src/core/logic/auth';
+import { signInWithApple } from '../src/core/logic/users';
+import { getFeaturedProducts } from '../src/core/data/products';
+import { scenarios } from '../src/test/factories';
+import { createTestApp, signAccessToken } from '../src/test/helpers';
 
 const { redis, services, ...testApp } = createTestApp({ prisma });
 const { queueNotification } = services.notifications;

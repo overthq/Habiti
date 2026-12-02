@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 
-import prisma from '../config/prisma';
-import { scenarios } from '../test/factories';
-import { createTestApp } from '../test/helpers';
-import { AccessTokenRole } from '../core/logic/auth';
+import prisma from '../src/config/prisma';
+import { scenarios } from '../src/test/factories';
+import { createTestApp } from '../src/test/helpers';
+import { AccessTokenRole } from '../src/core/logic/auth';
 
 const { send } = createTestApp({ prisma });
 

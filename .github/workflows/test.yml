@@ -38,6 +38,7 @@ jobs:
           bun run --cwd apps/admin tsc
           bun run --cwd api prisma generate
           bun run --cwd api tsc
+          bun run --cwd api tsc -p tests
           bunx tsc -p apps/dashboard/e2e/tsconfig.json
 
   e2e:

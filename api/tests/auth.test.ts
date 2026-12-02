@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
-import prisma from '../../config/prisma';
-import { isSessionDenied } from '../data/sessions';
-import { scenarios } from '../../test/factories';
-import { createTestApp } from '../../test/helpers';
-import { adminLogin } from './admin';
+import prisma from '../src/config/prisma';
+import { isSessionDenied } from '../src/core/data/sessions';
+import { scenarios } from '../src/test/factories';
+import { createTestApp } from '../src/test/helpers';
+import { adminLogin } from '../src/core/logic/admin';
 
 const { app, send, redis } = createTestApp({ prisma });
 
