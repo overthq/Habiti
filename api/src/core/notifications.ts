@@ -81,8 +81,19 @@ export const notificationTemplates: Record<
 	},
 	PAYMENT_REFUNDED: {
 		title: 'Payment refunded',
-		body: data =>
-			`Your order from ${data.storeName} was cancelled before your payment arrived, so we are refunding ${formatNaira(data.amount)}`
+		body: data => {
+			const amount = formatNaira(data.amount);
+
+			if (data.reason === 'AmountMismatch') {
+				return `Your payment of ${amount} did not match your order from ${data.storeName}, so we are refunding it`;
+			}
+
+			if (data.reason === 'DuplicatePayment') {
+				return `You paid twice for your order from ${data.storeName}, so we are refunding ${amount}`;
+			}
+
+			return `Your order from ${data.storeName} was cancelled before your payment arrived, so we are refunding ${amount}`;
+		}
 	},
 	ORDER_COMPLETED: {
 		title: 'Order Completed',

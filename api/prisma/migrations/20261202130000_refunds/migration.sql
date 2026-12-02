@@ -1,5 +1,11 @@
 -- CreateEnum
+CREATE TYPE "RefundReason" AS ENUM ('OrderCancelled', 'AmountMismatch', 'DuplicatePayment');
+
+-- CreateEnum
 CREATE TYPE "RefundStatus" AS ENUM ('Pending', 'Requested', 'Processed', 'Failed');
+
+-- AlterTable
+ALTER TABLE "Order" ADD COLUMN     "paymentReference" TEXT;
 
 -- CreateTable
 CREATE TABLE "Refund" (
@@ -7,6 +13,7 @@ CREATE TABLE "Refund" (
     "orderId" TEXT NOT NULL,
     "transactionReference" TEXT NOT NULL,
     "amount" BIGINT NOT NULL,
+    "reason" "RefundReason" NOT NULL,
     "status" "RefundStatus" NOT NULL DEFAULT 'Pending',
     "failureReason" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -14,6 +21,9 @@ CREATE TABLE "Refund" (
 
     CONSTRAINT "Refund_pkey" PRIMARY KEY ("id")
 );
+
+-- CreateIndex
+CREATE UNIQUE INDEX "Order_paymentReference_key" ON "Order"("paymentReference");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Refund_transactionReference_key" ON "Refund"("transactionReference");

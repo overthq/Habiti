@@ -112,9 +112,18 @@ describe('paying for an order', () => {
 	const moves = () =>
 		prisma.ledgerTransaction.count({ where: { orderId: order.id } });
 
+	const refunds = () =>
+		prisma.refund.findMany({
+			where: { orderId: order.id },
+			select: { reason: true, status: true, amount: true },
+			orderBy: { createdAt: 'asc' }
+		});
+
 	test('a charge for the total and fees pays it, once', async () => {
-		await deliver('charge.success', charge());
-		await deliver('charge.success', charge());
+		const paid = charge();
+
+		await deliver('charge.success', paid);
+		await deliver('charge.success', paid);
 
 		expect(await status()).toBe('Pending');
 		expect(await moves()).toBe(2);
@@ -133,16 +142,72 @@ describe('paying for an order', () => {
 		]);
 	});
 
-	test.each([{ amount: 800_000 }, { currency: 'USD' }])(
-		'a charge with %o leaves it unpaid',
-		async overrides => {
-			await deliver('charge.success', charge(overrides));
+	test('a charge for the wrong amount leaves it unpaid and is refunded', async () => {
+		await deliver('charge.success', charge({ amount: 800_000 }));
 
-			expect(await status()).toBe('PaymentPending');
-			expect(await moves()).toBe(0);
-			expect(queueNotification).not.toHaveBeenCalled();
-		}
-	);
+		expect(await status()).toBe('PaymentPending');
+		expect(await refunds()).toEqual([
+			{ reason: 'AmountMismatch', status: 'Requested', amount: 800_000n }
+		]);
+		expect(queueNotification.mock.calls).toEqual([
+			[
+				{
+					type: NotificationType.PaymentRefunded,
+					data: {
+						orderId: order.id,
+						storeName: expect.any(String),
+						amount: 800_000,
+						reason: 'AmountMismatch'
+					},
+					recipientTokens: [`shopper-${shopper.id}`]
+				}
+			]
+		]);
+	});
+
+	test('a charge in another currency leaves it unpaid and is reported', async () => {
+		await deliver('charge.success', charge({ currency: 'USD' }));
+
+		expect(await status()).toBe('PaymentPending');
+		expect(await moves()).toBe(0);
+		expect(await refunds()).toEqual([]);
+		expect(captureMessage).toHaveBeenCalledWith(
+			'Paystack charge in an unexpected currency',
+			expect.objectContaining({ tags: { feature: 'payments' } })
+		);
+	});
+
+	test('a second payment for a paid order is refunded', async () => {
+		const first = charge();
+		const second = charge();
+
+		await deliver('charge.success', first);
+		await deliver('charge.success', second);
+		await deliver('charge.success', first);
+
+		expect(await status()).toBe('Pending');
+		expect(await moves()).toBe(3);
+		expect(await refunds()).toEqual([
+			{
+				reason: 'DuplicatePayment',
+				status: 'Requested',
+				amount: BigInt(second.amount)
+			}
+		]);
+		expect(createRefund.mock.calls).toEqual([
+			[{ transaction: second.reference, amount: second.amount }]
+		]);
+	});
+
+	test('a wrong amount for a paid order is refunded', async () => {
+		await deliver('charge.success', charge());
+		await deliver('charge.success', charge({ amount: 100 }));
+
+		expect(await status()).toBe('Pending');
+		expect(await refunds()).toEqual([
+			{ reason: 'AmountMismatch', status: 'Requested', amount: 100n }
+		]);
+	});
 
 	describe('a charge for a cancelled order', () => {
 		beforeEach(async () => {
@@ -166,6 +231,7 @@ describe('paying for an order', () => {
 
 			expect(await status()).toBe('Cancelled');
 			expect(await refund(paid.reference)).toMatchObject({
+				reason: 'OrderCancelled',
 				status: 'Requested',
 				amount: BigInt(paid.amount)
 			});
@@ -180,7 +246,8 @@ describe('paying for an order', () => {
 						data: {
 							orderId: order.id,
 							storeName: expect.any(String),
-							amount: paid.amount
+							amount: paid.amount,
+							reason: 'OrderCancelled'
 						},
 						recipientTokens: [`shopper-${shopper.id}`]
 					}

@@ -1,24 +1,32 @@
 import {
 	AccountKind,
 	LedgerReason,
+	RefundReason,
 	RefundStatus
 } from '../../generated/prisma/client';
 import type { PrismaClient, TransactionClient } from '../../config/prisma';
 import { moveMoney } from './ledger';
 
-interface RecordLatePaymentInput {
+interface RecordUnappliedPaymentInput {
 	orderId: string;
 	userId: string;
 	reference: string;
 	amount: number;
+	reason: RefundReason;
 	webhookEventId?: string | null | undefined;
 }
 
-// Owes a payment for a cancelled order back to the shopper. Returns null when
-// the payment was already recorded.
-export const recordLatePayment = async (
+const DESCRIPTIONS: Record<RefundReason, string> = {
+	[RefundReason.OrderCancelled]: 'Paid after the order was cancelled',
+	[RefundReason.AmountMismatch]: 'Paid an amount the order did not ask for',
+	[RefundReason.DuplicatePayment]: 'Paid for an order that was already paid'
+};
+
+// Owes a payment that could not be applied to its order back to the shopper.
+// Returns null when the payment was already recorded.
+export const recordUnappliedPayment = async (
 	tx: TransactionClient,
-	input: RecordLatePaymentInput
+	input: RecordUnappliedPaymentInput
 ) => {
 	const existing = await tx.refund.findUnique({
 		where: { transactionReference: input.reference },
@@ -31,7 +39,8 @@ export const recordLatePayment = async (
 		data: {
 			orderId: input.orderId,
 			transactionReference: input.reference,
-			amount: BigInt(input.amount)
+			amount: BigInt(input.amount),
+			reason: input.reason
 		}
 	});
 
@@ -41,7 +50,7 @@ export const recordLatePayment = async (
 		amount: refund.amount,
 		from: { kind: AccountKind.PlatformCash },
 		to: { kind: AccountKind.CustomerCredit, userId: input.userId },
-		description: 'Paid after the order was cancelled',
+		description: DESCRIPTIONS[input.reason],
 		orderId: input.orderId,
 		refundId: refund.id,
 		webhookEventId: input.webhookEventId

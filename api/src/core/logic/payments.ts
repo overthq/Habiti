@@ -5,6 +5,7 @@ import {
 	OrderStatus,
 	PayoutStatus,
 	PushTokenType,
+	RefundReason,
 	type Refund
 } from '../../generated/prisma/client';
 import { env } from '../../config/env';
@@ -83,97 +84,124 @@ export const transitionOrderToPending = async (
 	charge: ChargeEvent,
 	webhookEventId?: string | null
 ) => {
-	const unpaid = await OrderData.getOrderById(c.var.prisma, orderId, false);
+	const context = {
+		orderId,
+		amount: charge.amount,
+		currency: charge.currency,
+		reference: charge.reference
+	};
 
-	if (!unpaid) {
-		c.var.logger.warn({ orderId }, 'order_not_found_for_charge');
+	// The ledger is in naira, so a payment in another currency needs a person.
+	if (charge.currency && charge.currency !== 'NGN') {
+		c.var.logger.error(context, 'payment.unexpected_currency');
+		Sentry.captureMessage('Paystack charge in an unexpected currency', {
+			level: 'error',
+			tags: { feature: 'payments' },
+			extra: context
+		});
 		return;
 	}
 
-	const expectedAmount =
-		unpaid.total + unpaid.transactionFee + unpaid.serviceFee;
-
-	if (
-		charge.amount !== expectedAmount ||
-		(charge.currency && charge.currency !== 'NGN')
-	) {
-		// Leave the order unpaid. Reconcile from this log and the stored webhook.
-		c.var.logger.error(
-			{
-				orderId,
-				expectedAmount,
-				amount: charge.amount,
-				currency: charge.currency,
-				reference: charge.reference
-			},
-			'payment.charge_amount_mismatch'
-		);
-		return;
-	}
-
-	let refund: Refund | null = null;
-
-	const order = await runSerializable(c.var.prisma, async tx => {
+	const result = await runSerializable(c.var.prisma, async tx => {
 		const order = await OrderData.getOrderById(tx, orderId, false);
 
-		if (!order) return order;
+		if (!order) return null;
 
-		if (order.status === OrderStatus.Cancelled) {
-			refund = charge.reference
-				? await RefundData.recordLatePayment(tx, {
-						orderId: order.id,
-						userId: order.userId,
-						reference: charge.reference,
-						amount: expectedAmount,
-						webhookEventId
-					})
-				: null;
+		const { paymentReference } = await tx.order.findUniqueOrThrow({
+			where: { id: order.id },
+			select: { paymentReference: true }
+		});
 
-			return order;
-		}
+		const reason =
+			order.status === OrderStatus.Cancelled
+				? RefundReason.OrderCancelled
+				: charge.amount !==
+					  order.total + order.transactionFee + order.serviceFee
+					? RefundReason.AmountMismatch
+					: paymentReference && paymentReference !== charge.reference
+						? RefundReason.DuplicatePayment
+						: null;
 
-		if (order.status === OrderStatus.PaymentPending) {
-			await tx.order.update({
-				where: { id: order.id },
-				data: { status: OrderStatus.Pending }
-			});
+		if (reason) {
+			const refund =
+				charge.reference && charge.amount
+					? await RefundData.recordUnappliedPayment(tx, {
+							orderId: order.id,
+							userId: order.userId,
+							reference: charge.reference,
+							amount: charge.amount,
+							reason,
+							webhookEventId
+						})
+					: null;
+
+			return { order, reason, refund };
 		}
 
 		// Recorded for any paid order, not just one that was PaymentPending:
 		// replaying a charge is how an order that advanced without its payment
 		// gets repaired.
-		await OrderData.recordOrderPayment(tx, order, webhookEventId);
-
-		return order;
-	});
-
-	if (!order) return;
-
-	if (order.status === OrderStatus.Cancelled) {
-		c.var.logger.warn(
-			{ orderId: order.id, reference: charge.reference },
-			'payment.charge_for_cancelled_order'
+		const payment = await OrderData.recordOrderPayment(
+			tx,
+			order,
+			webhookEventId
 		);
 
-		if (refund) {
-			await requestRefund(c, refund);
-
-			const tokens = await c.var.prisma.userPushToken.findMany({
-				where: { userId: order.userId, type: PushTokenType.Shopper },
-				select: { token: true }
+		if (order.status === OrderStatus.PaymentPending || payment) {
+			await tx.order.update({
+				where: { id: order.id },
+				data: {
+					...(order.status === OrderStatus.PaymentPending && {
+						status: OrderStatus.Pending
+					}),
+					...(payment &&
+						charge.reference && { paymentReference: charge.reference })
+				}
 			});
+		}
 
-			if (tokens.length > 0) {
-				c.var.services.notifications.queueNotification({
-					type: NotificationType.PaymentRefunded,
-					data: {
-						orderId: order.id,
-						storeName: order.store.name,
-						amount: expectedAmount
-					},
-					recipientTokens: tokens.map(({ token }) => token)
+		return { order, reason: null, refund: null };
+	});
+
+	if (!result) {
+		c.var.logger.warn({ orderId }, 'order_not_found_for_charge');
+		return;
+	}
+
+	const { order, reason, refund } = result;
+
+	if (reason) {
+		c.var.logger.warn({ ...context, reason }, 'payment.unapplied');
+
+		if (!refund) {
+			if (!charge.reference || !charge.amount) {
+				Sentry.captureMessage('Paystack charge could not be refunded', {
+					level: 'error',
+					tags: { feature: 'payments' },
+					extra: { ...context, reason }
 				});
 			}
+			return;
+		}
+
+		await requestRefund(c, refund);
+
+		const tokens = await c.var.prisma.userPushToken.findMany({
+			where: { userId: order.userId, type: PushTokenType.Shopper },
+			select: { token: true }
+		});
+
+		if (tokens.length > 0) {
+			c.var.services.notifications.queueNotification({
+				type: NotificationType.PaymentRefunded,
+				data: {
+					orderId: order.id,
+					storeName: order.store.name,
+					amount: Number(refund.amount),
+					reason
+				},
+				recipientTokens: tokens.map(({ token }) => token)
+			});
 		}
 
 		return;

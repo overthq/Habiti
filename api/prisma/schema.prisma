@@ -93,17 +93,20 @@ model Product {
 }
 
 model Order {
-  id             String         @id @default(uuid())
-  serialNumber   Int
-  userId         String
-  storeId        String
-  status         OrderStatus    @default(Pending)
-  transactionFee Int            @default(0)
-  serviceFee     Int            @default(0)
-  total          Int
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
-  products       OrderProduct[]
+  id               String         @id @default(uuid())
+  serialNumber     Int
+  userId           String
+  storeId          String
+  status           OrderStatus    @default(Pending)
+  transactionFee   Int            @default(0)
+  serviceFee       Int            @default(0)
+  total            Int
+  // The Paystack charge that paid the order, so a second payment can be told
+  // apart from a redelivery of the first.
+  paymentReference String?        @unique
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  products         OrderProduct[]
 
   user         User          @relation(fields: [userId], references: [id])
   store        Store         @relation(fields: [storeId], references: [id])
@@ -616,6 +619,12 @@ enum WebhookEventStatus {
   Skipped
 }
 
+enum RefundReason {
+  OrderCancelled
+  AmountMismatch
+  DuplicatePayment
+}
+
 enum RefundStatus {
   Pending
   Requested
@@ -623,13 +632,14 @@ enum RefundStatus {
   Failed
 }
 
-// A payment that arrived after its order was cancelled, returned through
-// Paystack to the payment method it came from.
+// A payment that could not be applied to its order, returned through Paystack
+// to the payment method it came from.
 model Refund {
   id                   String       @id @default(uuid())
   orderId              String
   transactionReference String       @unique
   amount               BigInt
+  reason               RefundReason
   status               RefundStatus @default(Pending)
   failureReason        String?
   createdAt            DateTime     @default(now())
