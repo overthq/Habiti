@@ -602,7 +602,7 @@ const requestRefund = async (c: Context<AppEnv>, refund: Refund) => {
 	try {
 		await Paystack.createRefund({
 			transaction: refund.transactionReference,
-			amount: refund.amount
+			amount: Number(refund.amount)
 		});
 		await RefundData.markRefundRequested(c.var.prisma, refund.id);
 	} catch (error) {

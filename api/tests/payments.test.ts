@@ -167,7 +167,7 @@ describe('paying for an order', () => {
 			expect(await status()).toBe('Cancelled');
 			expect(await refund(paid.reference)).toMatchObject({
 				status: 'Requested',
-				amount: paid.amount
+				amount: BigInt(paid.amount)
 			});
 			expect(createRefund.mock.calls).toEqual([
 				[{ transaction: paid.reference, amount: paid.amount }]
@@ -197,10 +197,16 @@ describe('paying for an order', () => {
 				transaction_reference: paid.reference
 			});
 
-			expect(await refund(paid.reference)).toMatchObject({
-				status: 'Processed'
-			});
+			const { id, status } = await refund(paid.reference);
+			expect(status).toBe('Processed');
 			expect(await owed()).toBe(0n);
+			expect(
+				await prisma.ledgerTransaction.findMany({
+					where: { refundId: id },
+					select: { reason: true },
+					orderBy: { sequence: 'asc' }
+				})
+			).toEqual([{ reason: 'OrderPaid' }, { reason: 'RefundIssued' }]);
 		});
 
 		test('stays owed and is reported when Paystack cannot refund it', async () => {

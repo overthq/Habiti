@@ -20,26 +20,34 @@ export const recordLatePayment = async (
 	tx: TransactionClient,
 	input: RecordLatePaymentInput
 ) => {
-	const owed = await moveMoney(tx, {
+	const existing = await tx.refund.findUnique({
+		where: { transactionReference: input.reference },
+		select: { id: true }
+	});
+
+	if (existing) return null;
+
+	const refund = await tx.refund.create({
+		data: {
+			orderId: input.orderId,
+			transactionReference: input.reference,
+			amount: BigInt(input.amount)
+		}
+	});
+
+	await moveMoney(tx, {
 		key: `refund:${input.reference}:owed`,
 		reason: LedgerReason.OrderPaid,
-		amount: BigInt(input.amount),
+		amount: refund.amount,
 		from: { kind: AccountKind.PlatformCash },
 		to: { kind: AccountKind.CustomerCredit, userId: input.userId },
 		description: 'Paid after the order was cancelled',
 		orderId: input.orderId,
+		refundId: refund.id,
 		webhookEventId: input.webhookEventId
 	});
 
-	if (!owed) return null;
-
-	return tx.refund.create({
-		data: {
-			orderId: input.orderId,
-			transactionReference: input.reference,
-			amount: input.amount
-		}
-	});
+	return refund;
 };
 
 export const getRefundByReference = (
@@ -69,11 +77,12 @@ export const markRefundProcessed = async (
 	await moveMoney(tx, {
 		key: `refund:${refund.transactionReference}:paid`,
 		reason: LedgerReason.RefundIssued,
-		amount: BigInt(refund.amount),
+		amount: refund.amount,
 		from: { kind: AccountKind.CustomerCredit, userId: refund.order.userId },
 		to: { kind: AccountKind.PlatformCash },
 		description: 'Refunded to the original payment method',
-		orderId: refund.orderId
+		orderId: refund.orderId,
+		refundId: refund.id
 	});
 };
 

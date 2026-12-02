@@ -518,17 +518,20 @@ model LedgerTransaction {
 
   orderId        String?
   payoutId       String?
+  refundId       String?
   webhookEventId String?
   createdAt      DateTime @default(now())
 
   order        Order?        @relation(fields: [orderId], references: [id], onDelete: Restrict)
   payout       Payout?       @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+  refund       Refund?       @relation(fields: [refundId], references: [id], onDelete: Restrict)
   webhookEvent WebhookEvent? @relation(fields: [webhookEventId], references: [id], onDelete: Restrict)
 
   entries LedgerEntry[]
 
   @@index([orderId])
   @@index([payoutId])
+  @@index([refundId])
   @@index([sequence])
 }
 
@@ -626,13 +629,14 @@ model Refund {
   id                   String       @id @default(uuid())
   orderId              String
   transactionReference String       @unique
-  amount               Int
+  amount               BigInt
   status               RefundStatus @default(Pending)
   failureReason        String?
   createdAt            DateTime     @default(now())
   updatedAt            DateTime     @updatedAt
 
-  order Order @relation(fields: [orderId], references: [id])
+  order              Order               @relation(fields: [orderId], references: [id])
+  ledgerTransactions LedgerTransaction[]
 
   @@index([orderId])
   @@index([status])

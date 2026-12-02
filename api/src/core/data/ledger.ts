@@ -22,6 +22,7 @@ interface MoveMoneyArgs {
 	description: string;
 	orderId?: string;
 	payoutId?: string;
+	refundId?: string;
 	webhookEventId?: string | null | undefined;
 }
 
@@ -53,6 +54,7 @@ export const moveMoney = async (tx: TransactionClient, args: MoveMoneyArgs) => {
 			description: args.description,
 			orderId: args.orderId ?? null,
 			payoutId: args.payoutId ?? null,
+			refundId: args.refundId ?? null,
 			webhookEventId: args.webhookEventId ?? null,
 			entries: {
 				create: [
