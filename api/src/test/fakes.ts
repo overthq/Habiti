@@ -2,7 +2,6 @@ import { createHmac, randomUUID } from 'crypto';
 import { Hono } from 'hono';
 
 const PORT = Number(Bun.env.FAKES_PORT ?? 4010);
-const ORIGIN = `http://localhost:${PORT}`;
 const SECRET = Bun.env.PAYSTACK_SECRET_KEY ?? 'sk_test_local_fake';
 const WEBHOOK_URL =
 	Bun.env.PAYSTACK_WEBHOOK_URL ?? 'http://localhost:4000/webhooks/paystack';
@@ -36,6 +35,8 @@ let nextId = Date.now();
 const ok = <T>(data: T) => ({ status: true, message: 'ok', data });
 
 const sendWebhook = async (event: string, data: unknown) => {
+	if (!WEBHOOK_URL) return;
+
 	const body = JSON.stringify({ event, data });
 	const signature = createHmac('sha512', SECRET).update(body).digest('hex');
 
@@ -106,7 +107,7 @@ app.post('/transaction/initialize', async c => {
 
 	return c.json(
 		ok({
-			authorization_url: `${ORIGIN}/checkout/${reference}`,
+			authorization_url: `${server.url.origin}/checkout/${reference}`,
 			access_code: reference,
 			reference
 		})
@@ -172,14 +173,21 @@ app.get('/bank/resolve', c =>
 	)
 );
 
-app.post('/transferrecipient', async c =>
-	c.json(
+app.post('/transferrecipient', async c => {
+	const { name, account_number, bank_code } = await c.req.json();
+
+	return c.json(
 		ok({
 			recipient_code: `RCP_${randomUUID()}`,
-			details: await c.req.json()
+			details: {
+				account_number,
+				account_name: name,
+				bank_code,
+				bank_name: 'Test Bank'
+			}
 		})
-	)
-);
+	);
+});
 
 app.post('/transfer', async c => {
 	const body = await c.req.json();
@@ -213,7 +221,10 @@ app.post('/v1_1/:cloud/image/upload', async c => {
 	const id = randomUUID();
 	images.set(id, await (await fetch(String(file))).blob());
 
-	return c.json({ secure_url: `${ORIGIN}/images/${id}`, public_id: id });
+	return c.json({
+		secure_url: `${server.url.origin}/images/${id}`,
+		public_id: id
+	});
 });
 
 app.get('/images/:id', c => {
@@ -224,6 +235,6 @@ app.get('/images/:id', c => {
 
 app.get('/health', c => c.json({ status: 'ok' }));
 
-Bun.serve({ port: PORT, fetch: app.fetch });
+export const server = Bun.serve({ port: PORT, fetch: req => app.fetch(req) });
 
-console.log(`Fake Paystack and Cloudinary on ${ORIGIN}`);
+console.log(`Fake Paystack and Cloudinary on ${server.url.origin}`);

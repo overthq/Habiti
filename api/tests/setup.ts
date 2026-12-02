@@ -8,3 +8,14 @@ if (!database?.endsWith('_e2e')) {
 			'Use `bun run test`, which runs them against the e2e database.'
 	);
 }
+
+// The tests' own fake Paystack, so they neither need the e2e stack nor send
+// its API webhooks.
+process.env.FAKES_PORT = '0';
+process.env.PAYSTACK_WEBHOOK_URL = '';
+
+const { server } = await import('../src/test/fakes');
+
+process.env.PAYSTACK_BASE_URL = server.url.origin;
+
+export {};

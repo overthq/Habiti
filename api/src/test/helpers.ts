@@ -1,5 +1,5 @@
 import { mock } from 'bun:test';
-import { randomUUID } from 'crypto';
+import { createHmac, randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 
 import { createApp, type CreateAppOptions } from '../app';
@@ -130,7 +130,33 @@ export const createTestApp = (
 		};
 	};
 
-	return { app, send, redis, prisma, services };
+	const deliverWebhook = (event: string, data: Record<string, unknown>) => {
+		const body = { event, data };
+
+		return send('POST', '/webhooks/paystack', {
+			body,
+			headers: {
+				'x-paystack-signature': createHmac('sha512', env.PAYSTACK_SECRET_KEY)
+					.update(JSON.stringify(body))
+					.digest('hex')
+			}
+		});
+	};
+
+	return { app, send, deliverWebhook, redis, prisma, services };
+};
+
+/** Retries until `check` stops throwing, for work that outlives its request. */
+export const eventually = async <T>(check: () => Promise<T>): Promise<T> => {
+	for (let attempt = 0; attempt < 100; attempt++) {
+		try {
+			return await check();
+		} catch {
+			await Bun.sleep(10);
+		}
+	}
+
+	return check();
 };
 
 type AccessTokenOverrides = {
