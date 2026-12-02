@@ -1,4 +1,5 @@
 import type { Context } from 'hono';
+import * as Sentry from '@sentry/bun';
 
 import {
 	OrderStatus,
@@ -12,11 +13,13 @@ import * as OrderData from '../data/orders';
 import * as TransactionData from '../data/transactions';
 import * as PushTokenData from '../data/pushTokens';
 import {
+	claimRetryableWebhookEvents,
 	deriveExternalId,
 	markWebhookEventFailed,
 	markWebhookEventProcessed,
 	PAYSTACK_WEBHOOK_PROVIDER,
-	recordWebhookEvent
+	recordWebhookEvent,
+	WEBHOOK_MAX_ATTEMPTS
 } from '../data/webhookEvents';
 
 import { NotificationType } from '../notifications';
@@ -514,16 +517,18 @@ interface ProcessWebhookEventInput {
 }
 
 // Never throws: the response has already gone out by the time this runs, so
-// a failure is recorded on the event for `replay-webhooks` to pick up.
+// a failure is recorded on the event for `retryPaystackWebhookEvents`.
 export const processPaystackWebhookEvent = async (
 	c: Context<AppEnv>,
 	input: ProcessWebhookEventInput
-) => {
+): Promise<{ ok: true } | { ok: false; error: unknown }> => {
 	const { claimId, event, data, externalId } = input;
 
 	try {
 		await handlePaystackWebhookEvent(c, event, data, claimId);
 		await markWebhookEventProcessed(c.var.prisma, claimId);
+
+		return { ok: true };
 	} catch (error) {
 		c.var.logger.error(
 			{ err: error, event, externalId },
@@ -538,5 +543,53 @@ export const processPaystackWebhookEvent = async (
 				'paystack.webhook.mark_failed_errored'
 			);
 		}
+
+		return { ok: false, error };
 	}
+};
+
+export const retryPaystackWebhookEvents = async (
+	c: Context<AppEnv>,
+	options: { force?: boolean } = {}
+) => {
+	const events = await claimRetryableWebhookEvents(
+		c.var.prisma,
+		PAYSTACK_WEBHOOK_PROVIDER,
+		options
+	);
+
+	let failed = 0;
+
+	for (const event of events) {
+		const { data } = event.payload as { data?: unknown };
+
+		const result = await processPaystackWebhookEvent(c, {
+			claimId: event.id,
+			event: event.eventType,
+			data,
+			externalId: event.externalId
+		});
+
+		if (result.ok) continue;
+
+		failed++;
+
+		if (event.attempts >= WEBHOOK_MAX_ATTEMPTS) {
+			Sentry.captureException(result.error, {
+				tags: { feature: 'webhooks', eventType: event.eventType },
+				extra: {
+					webhookEventId: event.id,
+					externalId: event.externalId,
+					attempts: event.attempts
+				}
+			});
+		}
+	}
+
+	c.var.logger.info(
+		{ claimed: events.length, failed },
+		'paystack.webhook.retries_done'
+	);
+
+	return { claimed: events.length, failed };
 };

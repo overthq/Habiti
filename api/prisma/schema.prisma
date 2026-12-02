@@ -613,16 +613,17 @@ enum WebhookEventStatus {
 }
 
 model WebhookEvent {
-  id          String             @id @default(uuid())
-  provider    String
-  eventType   String
-  externalId  String
-  payload     Json
-  status      WebhookEventStatus @default(Received)
-  attempts    Int                @default(0)
-  error       String?
-  receivedAt  DateTime           @default(now())
-  processedAt DateTime?
+  id            String             @id @default(uuid())
+  provider      String
+  eventType     String
+  externalId    String
+  payload       Json
+  status        WebhookEventStatus @default(Received)
+  attempts      Int                @default(0)
+  error         String?
+  receivedAt    DateTime           @default(now())
+  processedAt   DateTime?
+  nextAttemptAt DateTime?
 
   ledgerTransactions LedgerTransaction[]
 

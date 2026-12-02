@@ -7,12 +7,19 @@ import {
 	spyOn,
 	test
 } from 'bun:test';
+import * as Sentry from '@sentry/bun';
 import { createHash, createHmac, randomInt, randomUUID } from 'crypto';
 
 import { env } from '../src/config/env';
 import prisma from '../src/config/prisma';
 import * as CardData from '../src/core/data/cards';
+import {
+	claimRetryableWebhookEvents,
+	PAYSTACK_WEBHOOK_PROVIDER
+} from '../src/core/data/webhookEvents';
+import { retryPaystackWebhookEvents } from '../src/core/logic/payments';
 import { NotificationType } from '../src/core/notifications';
+import { rootLogger } from '../src/services/logger';
 import { scenarios } from '../src/test/factories';
 import { createTestApp, eventually } from './harness';
 
@@ -20,6 +27,7 @@ const { app, deliverWebhook, services } = createTestApp();
 const { queueNotification } = services.notifications;
 
 const storeCard = spyOn(CardData, 'storeCard');
+const captureException = spyOn(Sentry, 'captureException');
 
 afterEach(() => {
 	mock.clearAllMocks();
@@ -203,6 +211,145 @@ describe('paying for an order', () => {
 		expect(await moves()).toBe(2);
 		expect(queueNotification).toHaveBeenCalledTimes(1);
 		expect(await prisma.card.count({ where: { userId: shopper.id } })).toBe(1);
+	});
+});
+
+describe('retrying webhooks', () => {
+	const c = { var: { prisma, services, logger: rootLogger } } as never;
+	const retry = (options?: { force?: boolean }) =>
+		retryPaystackWebhookEvents(c, options);
+
+	let order: { id: string; total: number };
+
+	beforeEach(async () => {
+		const { orders } = await scenarios.storeWithOrders(prisma);
+		order = orders.unpaid;
+	});
+
+	const minutesFromNow = (minutes: number) =>
+		new Date(Date.now() + minutes * 60_000);
+
+	const store = (
+		data: Record<string, unknown>,
+		overrides: {
+			receivedAt?: Date;
+			status?: 'Received' | 'Failed';
+			attempts?: number;
+			nextAttemptAt?: Date;
+		} = {}
+	) => {
+		const externalId = String(randomInt(2 ** 40));
+
+		return prisma.webhookEvent.create({
+			data: {
+				provider: PAYSTACK_WEBHOOK_PROVIDER,
+				eventType: 'charge.success',
+				externalId,
+				payload: { event: 'charge.success', data: { id: externalId, ...data } },
+				attempts: 1,
+				receivedAt: minutesFromNow(-3),
+				...overrides
+			}
+		});
+	};
+
+	const charge = () => ({
+		amount: order.total,
+		currency: 'NGN',
+		reference: randomUUID(),
+		metadata: { orderId: order.id }
+	});
+
+	const reload = (id: string) =>
+		prisma.webhookEvent.findUniqueOrThrow({ where: { id } });
+	const status = async () =>
+		(await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status;
+
+	test('a charge that was never finished pays the order', async () => {
+		const event = await store(charge());
+
+		await retry();
+
+		expect(await status()).toBe('Pending');
+		expect(await reload(event.id)).toMatchObject({
+			status: 'Processed',
+			attempts: 2
+		});
+	});
+
+	test('a charge from the last 2 minutes is left to the request handling it', async () => {
+		const event = await store(charge(), { receivedAt: new Date() });
+
+		await retry();
+
+		expect(await status()).toBe('PaymentPending');
+		expect(await reload(event.id)).toMatchObject({
+			status: 'Received',
+			attempts: 1
+		});
+	});
+
+	test('a failed charge waits until its next attempt is due', async () => {
+		const event = await store(charge(), {
+			status: 'Failed',
+			attempts: 2,
+			nextAttemptAt: minutesFromNow(3)
+		});
+
+		await retry();
+		expect(await status()).toBe('PaymentPending');
+
+		await prisma.webhookEvent.update({
+			where: { id: event.id },
+			data: { nextAttemptAt: minutesFromNow(-1) }
+		});
+		await retry();
+
+		expect(await status()).toBe('Pending');
+	});
+
+	test('overlapping runs each take a delivery once', async () => {
+		const event = await store(charge());
+		const claim = () =>
+			claimRetryableWebhookEvents(prisma, PAYSTACK_WEBHOOK_PROVIDER);
+
+		const runs = await Promise.all([claim(), claim(), claim()]);
+		const claims = runs.flat().filter(claimed => claimed.id === event.id);
+
+		expect(claims).toHaveLength(1);
+		expect(claims[0]?.nextAttemptAt?.getTime()).toBeGreaterThan(Date.now());
+	});
+
+	test('a delivery that keeps failing stops after 6 attempts and is reported', async () => {
+		const event = await store(
+			{ amount: 'not a number' },
+			{ status: 'Failed', attempts: 5 }
+		);
+
+		await retry();
+
+		expect(await reload(event.id)).toMatchObject({
+			status: 'Failed',
+			attempts: 6
+		});
+		expect(captureException).toHaveBeenCalledWith(expect.anything(), {
+			tags: { feature: 'webhooks', eventType: 'charge.success' },
+			extra: {
+				webhookEventId: event.id,
+				externalId: event.externalId,
+				attempts: 6
+			}
+		});
+
+		await prisma.webhookEvent.update({
+			where: { id: event.id },
+			data: { nextAttemptAt: minutesFromNow(-1) }
+		});
+		await retry();
+		expect((await reload(event.id)).attempts).toBe(6);
+
+		await retry({ force: true });
+		expect((await reload(event.id)).attempts).toBe(7);
 	});
 });
 

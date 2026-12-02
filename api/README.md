@@ -16,6 +16,7 @@ bun dev:api
 
 Run from `api/`, on cron. Nothing schedules these in-process.
 
+- `bun run replay-webhooks`: every minute. Retries Paystack deliveries that were stored but never finished, from 2 minutes after they arrive, backing off up to an hour, for 6 attempts in all. A delivery that fails its last attempt is reported to Sentry. `--dry-run` lists unfinished deliveries; `--force` retries them all, including exhausted ones.
 - `bun run expire-pending-payments`: every few minutes. Cancels orders still in `PaymentPending` after 35 minutes (`PAYMENT_PENDING_EXPIRY_MINUTES`), restores their stock and notifies the shopper.
 - `bun run reconcile-payouts [--dry-run]`: every few minutes. Asks Paystack about payouts still `Processing` after 10 minutes and settles or fails them to match. Payouts unresolved after 24 hours are logged as `reconcile_payouts.stuck`; check them on the Paystack dashboard, then resolve them from the admin panel.
 
