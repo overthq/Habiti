@@ -85,7 +85,7 @@ export const getAdminOverview = async (c: Context<AppEnv>) => {
 		totalProducts,
 		totalUsers,
 		totalGuests,
-		totalRevenue: totalRevenue._sum.total
+		totalRevenue: totalRevenue._sum.total ?? 0
 	};
 };
 
