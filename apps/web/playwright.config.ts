@@ -9,7 +9,7 @@ export default defineConfig({
 	fullyParallel: true,
 	forbidOnly: CI,
 	retries: 0,
-	workers: CI ? 2 : 4,
+	workers: 4,
 	timeout: 60_000,
 	expect: { timeout: 10_000 },
 	reporter: [
@@ -18,6 +18,8 @@ export default defineConfig({
 	],
 	use: {
 		baseURL: 'http://localhost:3100',
+		// GitHub's runners ship Chrome, so CI skips downloading Chromium.
+		...(CI && { channel: 'chrome' }),
 		trace: 'retain-on-failure',
 		screenshot: 'only-on-failure',
 		video: 'retain-on-failure'
