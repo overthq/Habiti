@@ -102,11 +102,3 @@ export const isSessionDenied = async (
 	const v = await redis.get(denyKey(sessionId));
 	return v !== null;
 };
-
-/** Test helper. */
-export const clearSessionDeny = async (
-	redis: RedisClient,
-	sessionId: string
-): Promise<void> => {
-	await redis.del(denyKey(sessionId));
-};
