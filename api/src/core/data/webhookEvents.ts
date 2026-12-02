@@ -1,9 +1,14 @@
 import { createHash } from 'crypto';
 
-import { WebhookEventStatus } from '../../generated/prisma/client';
+import {
+	type WebhookEvent,
+	WebhookEventStatus
+} from '../../generated/prisma/client';
 import type { PrismaClient } from '../../config/prisma';
 
 export const PAYSTACK_WEBHOOK_PROVIDER = 'paystack';
+
+export const WEBHOOK_MAX_ATTEMPTS = 6;
 
 const UNIQUE_VIOLATION = 'P2002';
 
@@ -115,3 +120,35 @@ export const getReplayableWebhookEvents = async (
 		orderBy: { receivedAt: 'asc' },
 		take: limit
 	});
+
+// `nextAttemptAt` doubles as a lock: a claimed event is not due again until
+// its retry, so overlapping runs skip it. Columns hold UTC without a zone.
+export const claimRetryableWebhookEvents = (
+	prisma: PrismaClient,
+	provider: string,
+	{ force = false, limit = 100 }: { force?: boolean; limit?: number } = {}
+) =>
+	prisma.$queryRaw<WebhookEvent[]>`
+		UPDATE "WebhookEvent"
+		SET
+			"attempts" = "attempts" + 1,
+			"nextAttemptAt" = (now() AT TIME ZONE 'UTC')
+				+ LEAST(power(2, "attempts"), 60) * interval '1 minute'
+		WHERE "id" IN (
+			SELECT "id" FROM "WebhookEvent"
+			WHERE "provider" = ${provider}
+				AND "status" IN ('Received', 'Failed')
+				AND "receivedAt" < (now() AT TIME ZONE 'UTC') - interval '2 minutes'
+				AND (
+					${force}::boolean
+					OR (
+						("nextAttemptAt" IS NULL OR "nextAttemptAt" <= (now() AT TIME ZONE 'UTC'))
+						AND "attempts" < ${WEBHOOK_MAX_ATTEMPTS}
+					)
+				)
+			ORDER BY "receivedAt"
+			LIMIT ${limit}
+			FOR UPDATE SKIP LOCKED
+		)
+		RETURNING *
+	`;
