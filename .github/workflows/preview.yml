@@ -1,0 +1,61 @@
+name: Preview
+
+on:
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'packages/data/**'
+      - bun.lock
+      - package.json
+      - bunfig.toml
+      - .github/workflows/preview.yml
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  web:
+    name: Preview web
+    # Forks and Dependabot don't receive the Cloudflare token.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: preview-web
+      url: ${{ steps.upload.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Build
+        working-directory: apps/web
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: bun run build
+      - name: Upload a preview version
+        id: upload
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bunx wrangler versions upload --preview-alias "pr-$NUMBER" --message "PR #$NUMBER (${SHA::8})"
+          echo "url=https://pr-$NUMBER-habiti.koredefashokun.workers.dev" >> "$GITHUB_OUTPUT"
+      - name: Comment the preview URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          URL: ${{ steps.upload.outputs.url }}
+        run: |
+          gh pr comment "$NUMBER" --edit-last --create-if-none --body "Web preview: $URL (${SHA::8})"
