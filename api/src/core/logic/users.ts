@@ -102,9 +102,19 @@ export const getUsers = (c: Context<AppEnv>, filters?: UserFilters) => {
 	});
 };
 
-export const getCurrentUser = (c: Context<AppEnv>) => {
+export const getCurrentUser = async (c: Context<AppEnv>) => {
 	const auth = requireUser(c);
-	return UserData.getUserById(c.var.prisma, auth.id, Shapes.currentUser);
+	const user = await UserData.getUserById(
+		c.var.prisma,
+		auth.id,
+		Shapes.currentUser
+	);
+
+	if (!user) {
+		throw new LogicError('UserNotFound');
+	}
+
+	return user;
 };
 
 interface UpdateUserInput {
@@ -247,8 +257,18 @@ export const getManagedStores = async (c: Context<AppEnv>) => {
 	return managedStores.map(({ store }) => store);
 };
 
-export const getUserById = (c: Context<AppEnv>, userId: string) => {
-	return UserData.getUserById(c.var.prisma, userId, Shapes.adminUser);
+export const getUserById = async (c: Context<AppEnv>, userId: string) => {
+	const user = await UserData.getUserById(
+		c.var.prisma,
+		userId,
+		Shapes.adminUser
+	);
+
+	if (!user) {
+		throw new LogicError('UserNotFound');
+	}
+
+	return user;
 };
 
 export const getOrders = (

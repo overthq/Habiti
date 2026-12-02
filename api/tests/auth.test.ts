@@ -241,6 +241,12 @@ describe('an access token', () => {
 		).toBe(200);
 	});
 
+	test('for an account that no longer exists finds no user', async () => {
+		expect(
+			await send('GET', '/users/current', { as: { userId: randomUUID() } })
+		).toEqual({ status: 404, body: { message: 'User not found' } });
+	});
+
 	test.each(['user', 'admin'])('cannot be a %s refresh token', async role => {
 		const { userId, refreshToken } = await startGuest();
 		const token =

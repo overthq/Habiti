@@ -117,6 +117,10 @@ describe('listing', () => {
 		expect(await found('')).toHaveLength(2);
 	});
 
+	test('a user that does not exist is a 404', async () => {
+		expect((await asAdmin('GET', `/users/${randomUUID()}`)).status).toBe(404);
+	});
+
 	test('stores can be filtered by unlisted, with or without a search', async () => {
 		const name = `Filter ${randomUUID()}`;
 		const [unlisted, listed] = await Promise.all(
