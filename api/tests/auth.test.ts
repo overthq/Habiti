@@ -7,9 +7,9 @@ import prisma from '../src/config/prisma';
 import { denySession, isSessionDenied } from '../src/core/data/sessions';
 import { adminLogin } from '../src/core/logic/admin';
 import { scenarios } from '../src/test/factories';
-import { createTestApp, signRawToken } from '../src/test/helpers';
+import { createTestApp, signRawToken } from './harness';
 
-const { app, send, redis } = createTestApp({ prisma });
+const { app, send, redis } = createTestApp();
 
 // A fresh address each time, so the rate limits never apply.
 const post = (path: string, body?: unknown) =>

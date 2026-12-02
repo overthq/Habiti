@@ -6,9 +6,9 @@ import { getEmailCacheKey } from '../src/core/logic/auth';
 import { signInWithApple } from '../src/core/logic/users';
 import { getFeaturedProducts } from '../src/core/data/products';
 import { scenarios } from '../src/test/factories';
-import { createTestApp, signAccessToken } from '../src/test/helpers';
+import { createTestApp, signAccessToken } from './harness';
 
-const { redis, services, ...testApp } = createTestApp({ prisma });
+const { redis, services, ...testApp } = createTestApp();
 const { queueNotification } = services.notifications;
 
 // A fresh address each time, so the guest rate limit never applies.

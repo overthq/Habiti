@@ -60,7 +60,7 @@ bun run --cwd api test  # Against the e2e database; needs Postgres, and refuses 
 
 The API's tests for features are in `api/tests`, one file per feature, against real Postgres with the fake Paystack. Tests for pure logic sit next to the code. Don't fake Prisma: a fake passes when the query or the transaction is wrong.
 
-Tests build their state through `scenarios` in `api/src/test/factories.ts` and then act and assert only through the UI. Before writing, running or debugging an e2e test, or driving a running app to check a change, use the `e2e` skill.
+The end-to-end tests build their state through `scenarios` in `api/src/test/factories.ts` and then act and assert only through the UI. Before writing, running or debugging an e2e test, or driving a running app to check a change, use the `e2e` skill.
 
 ## Architecture Overview
 
@@ -154,11 +154,11 @@ api/
 │   ├── config/               # Client/env setup (Prisma, Redis, Sentry, Cloudinary, env)
 │   ├── scripts/              # Operational scripts (backfills, reconciliation, pruning)
 │   ├── generated/            # Generated Prisma client, do not edit
-│   ├── test/                 # Test helpers and fakes
+│   ├── test/                 # Test scenarios and fakes, shared with the e2e tests
 │   ├── types/                # Shared types (Hono env bindings)
 │   ├── utils/                # Helpers (currency, queries, uploads, polling, CORS)
 │   ├── app.ts                # Builds the Hono app with injectable dependencies
-│   ├── dependencies.ts       # Dependency container (Prisma, Redis, services, tracer)
+│   ├── dependencies.ts       # Dependency container (Prisma, Redis, services)
 │   ├── index.ts              # Server entry point
 │   └── lifecycle.ts          # Graceful shutdown stages and process safety nets
 └── package.json

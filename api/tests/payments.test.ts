@@ -14,9 +14,9 @@ import prisma from '../src/config/prisma';
 import * as CardData from '../src/core/data/cards';
 import { NotificationType } from '../src/core/notifications';
 import { scenarios } from '../src/test/factories';
-import { createTestApp, eventually } from '../src/test/helpers';
+import { createTestApp, eventually } from './harness';
 
-const { app, deliverWebhook, services } = createTestApp({ prisma });
+const { app, deliverWebhook, services } = createTestApp();
 const { queueNotification } = services.notifications;
 
 const storeCard = spyOn(CardData, 'storeCard');
