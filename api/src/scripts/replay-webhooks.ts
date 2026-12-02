@@ -7,7 +7,10 @@ import {
 	getReplayableWebhookEvents,
 	PAYSTACK_WEBHOOK_PROVIDER
 } from '../core/data/webhookEvents';
-import { retryPaystackWebhookEvents } from '../core/logic/payments';
+import {
+	retryPaystackWebhookEvents,
+	retryRefundRequests
+} from '../core/logic/payments';
 import { rootLogger } from '../services/logger';
 import { getServices } from '../dependencies';
 
@@ -44,6 +47,7 @@ async function replayWebhooks() {
 	} as never;
 
 	await retryPaystackWebhookEvents(c, { force: FORCE });
+	await retryRefundRequests(c);
 }
 
 replayWebhooks()

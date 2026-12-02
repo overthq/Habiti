@@ -19,6 +19,10 @@ export const TransferReversedSchema = z.object({
 	reference: z.string()
 });
 
+export const RefundEventSchema = z.object({
+	transaction_reference: z.string()
+});
+
 export type TransferSuccessPayload = z.infer<typeof TransferSuccessSchema>;
 export type TransferFailurePayload = z.infer<typeof TransferFailureSchema>;
 export type TransferReversedPayload = z.infer<typeof TransferReversedSchema>;

@@ -210,6 +210,22 @@ app.post('/transfer', async c => {
 	return c.json(ok(transfer));
 });
 
+app.post('/refund', async c => {
+	const { transaction, amount } = await c.req.json();
+	const refund = {
+		id: nextId++,
+		status: 'processed',
+		transaction_reference: transaction,
+		refund_reference: `TRF_${randomUUID()}`,
+		amount,
+		currency: 'NGN'
+	};
+
+	setTimeout(() => sendWebhook('refund.processed', refund), 100);
+
+	return c.json(ok({ ...refund, status: 'pending' }));
+});
+
 app.get('/transfer/verify/:reference', c => {
 	const transfer = transfers.get(c.req.param('reference'));
 

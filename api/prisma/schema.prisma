@@ -110,6 +110,7 @@ model Order {
   transactions Transaction[]
 
   ledgerTransactions LedgerTransaction[]
+  refunds            Refund[]
 
   @@unique([storeId, serialNumber])
   @@index([userId, createdAt])
@@ -610,6 +611,31 @@ enum WebhookEventStatus {
   Processed
   Failed
   Skipped
+}
+
+enum RefundStatus {
+  Pending
+  Requested
+  Processed
+  Failed
+}
+
+// A payment that arrived after its order was cancelled, returned through
+// Paystack to the payment method it came from.
+model Refund {
+  id                   String       @id @default(uuid())
+  orderId              String
+  transactionReference String       @unique
+  amount               Int
+  status               RefundStatus @default(Pending)
+  failureReason        String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@index([orderId])
+  @@index([status])
 }
 
 model WebhookEvent {
