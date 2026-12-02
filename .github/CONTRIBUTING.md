@@ -18,7 +18,7 @@ Mobile apps ship over the air unless native code or the app version changed. To 
 
 ## Deploys
 
-`.github/workflows/deploy.yml` deploys each target whose files changed since its last successful deploy, which the target's GitHub environment records (`production-web`, `production-admin`). A failed deploy is retried by the next push to `main`. To redeploy everything, run the workflow by hand with "force":
+`.github/workflows/deploy.yml` deploys each target whose files changed since its last successful deploy, which the target's GitHub environment records (`production-api`, `production-web`, `production-admin`). The API deploys first, and the web apps wait for it. A failed deploy is retried by the next push to `main`. To redeploy everything, run the workflow by hand with "force":
 
 ```bash
 gh workflow run deploy.yml --ref main -f force=true
