@@ -7,6 +7,7 @@ export enum NotificationType {
 	OrderCancelled = 'ORDER_CANCELLED',
 	OrderCompleted = 'ORDER_COMPLETED',
 	PaymentRejected = 'PAYMENT_REJECTED',
+	PaymentRefunded = 'PAYMENT_REFUNDED',
 	ReadyForPickup = 'READY_FOR_PICKUP',
 	LowStock = 'LOW_STOCK'
 }
@@ -40,6 +41,7 @@ export function getNotificationUrl(
 			return `${DASHBOARD_SCHEME}://products/${data.productId}`;
 		case NotificationType.OrderCancelled:
 		case NotificationType.PaymentRejected:
+		case NotificationType.PaymentRefunded:
 		case NotificationType.OrderCompleted:
 		case NotificationType.ReadyForPickup:
 			return data.orderId
@@ -76,6 +78,22 @@ export const notificationTemplates: Record<
 		title: 'Transfer not accepted',
 		body: () =>
 			'Your bank transfer was not accepted. Please try again with the exact amount.'
+	},
+	PAYMENT_REFUNDED: {
+		title: 'Payment refunded',
+		body: data => {
+			const amount = formatNaira(data.amount);
+
+			if (data.reason === 'AmountMismatch') {
+				return `Your payment of ${amount} did not match your order from ${data.storeName}, so we are refunding it`;
+			}
+
+			if (data.reason === 'DuplicatePayment') {
+				return `You paid twice for your order from ${data.storeName}, so we are refunding ${amount}`;
+			}
+
+			return `Your order from ${data.storeName} was cancelled before your payment arrived, so we are refunding ${amount}`;
+		}
 	},
 	ORDER_COMPLETED: {
 		title: 'Order Completed',

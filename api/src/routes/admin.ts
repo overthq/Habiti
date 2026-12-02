@@ -24,8 +24,8 @@ import * as UserLogic from '../core/logic/users';
 import * as OrderLogic from '../core/logic/orders';
 import * as TransactionLogic from '../core/logic/transactions';
 import * as PayoutAccountLogic from '../core/logic/payoutAccounts';
-import { LogicError, LogicErrorCode } from '../core/logic/errors';
-import { resolveAccountNumber } from '../core/payments';
+import { LogicError } from '../core/logic/errors';
+import { resolveAccountNumber } from '../lib/paystack';
 import * as Schemas from '../core/validations/rest';
 
 const admin = new Hono<AppEnv>();
@@ -178,9 +178,9 @@ admin.post(
 	'/orders/bulk',
 	zValidator('json', Schemas.bulkOrderUpdateSchema, zodHook),
 	async c => {
-		const { ids, field, value } = c.req.valid('json');
+		const { ids, value } = c.req.valid('json');
 
-		const result = await AdminLogic.bulkUpdateOrders(c, ids, field, value);
+		const result = await AdminLogic.bulkUpdateOrders(c, ids, value);
 		return c.json(result);
 	}
 );
@@ -410,7 +410,7 @@ admin.post(
 		}).catch(() => null);
 
 		if (!resolved?.status || !resolved.data?.account_number) {
-			throw new LogicError(LogicErrorCode.BankAccountVerificationFailed);
+			throw new LogicError('BankAccountVerificationFailed');
 		}
 
 		return c.json({

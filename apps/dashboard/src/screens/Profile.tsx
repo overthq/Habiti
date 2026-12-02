@@ -1,3 +1,5 @@
+import * as Application from 'expo-application';
+import * as Updates from 'expo-updates';
 import React from 'react';
 import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
 import {
@@ -90,11 +92,34 @@ const Profile = ({ navigation }: ProfileStackScreenProps<'ProfileHome'>) => {
 					destructive
 				/>
 			</View>
+
+			<VersionInfo />
 		</Screen>
 	);
 };
 
+const VersionInfo: React.FC = () => {
+	const update = Updates.isEmbeddedLaunch
+		? 'embedded'
+		: (Updates.updateId?.slice(0, 8) ?? 'none');
+
+	return (
+		<Typography
+			variant='secondary'
+			size='small'
+			selectable
+			style={styles.version}
+		>
+			{`Version ${Application.nativeApplicationVersion} (${Application.nativeBuildVersion})\nUpdate ${update}${Updates.channel ? ` · ${Updates.channel}` : ''}`}
+		</Typography>
+	);
+};
+
 const styles = StyleSheet.create({
+	version: {
+		paddingVertical: 16,
+		textAlign: 'center'
+	},
 	userCard: {
 		flexDirection: 'row',
 		alignItems: 'center',

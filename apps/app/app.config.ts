@@ -1,5 +1,7 @@
 import type { ExpoConfig, ConfigContext } from 'expo/config';
 
+import { version } from './package.json';
+
 const IS_DEV = process.env.APP_VARIANT === 'development';
 const IS_PREVIEW = process.env.APP_VARIANT === 'preview';
 
@@ -32,7 +34,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 	name: getAppName(),
 	slug: 'habiti',
 	owner: 'overthq',
-	version: '1.0.3',
+	version,
 	scheme: 'habiti',
 	orientation: 'portrait',
 	icon: './assets/icon.png',
@@ -41,7 +43,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
 		fallbackToCacheTimeout: 0
 	},
 	runtimeVersion: {
-		policy: 'appVersion'
+		policy: 'fingerprint'
 	},
 	assetBundlePatterns: ['**/*'],
 	ios: {

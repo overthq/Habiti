@@ -1,3 +1,5 @@
+import * as Application from 'expo-application';
+import * as Updates from 'expo-updates';
 import React from 'react';
 import {
 	ActivityIndicator,
@@ -129,6 +131,8 @@ const Profile: React.FC<ProfileStackScreenProps<'Profile.Main'>> = ({
 					destructive
 				/>
 			)}
+
+			<VersionInfo />
 		</ScrollableScreen>
 	);
 };
@@ -223,7 +227,28 @@ const UserCard: React.FC = () => {
 	);
 };
 
+const VersionInfo: React.FC = () => {
+	const update = Updates.isEmbeddedLaunch
+		? 'embedded'
+		: (Updates.updateId?.slice(0, 8) ?? 'none');
+
+	return (
+		<Typography
+			variant='secondary'
+			size='small'
+			selectable
+			style={styles.version}
+		>
+			{`Version ${Application.nativeApplicationVersion} (${Application.nativeBuildVersion})\nUpdate ${update}${Updates.channel ? ` · ${Updates.channel}` : ''}`}
+		</Typography>
+	);
+};
+
 const styles = StyleSheet.create({
+	version: {
+		paddingVertical: 16,
+		textAlign: 'center'
+	},
 	row: {
 		flexDirection: 'row',
 		justifyContent: 'space-between',

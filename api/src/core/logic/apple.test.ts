@@ -61,7 +61,7 @@ describe('verifyAppleIdentityToken', () => {
 
 		await expect(
 			verifyAppleIdentityToken(token, undefined, keys)
-		).rejects.toThrow('Invalid Apple token');
+		).rejects.toMatchObject({ code: 'InvalidToken' });
 	});
 
 	test('rejects a web token whose nonce does not match', async () => {
@@ -69,7 +69,7 @@ describe('verifyAppleIdentityToken', () => {
 
 		await expect(
 			verifyAppleIdentityToken(token, 'b'.repeat(32), keys)
-		).rejects.toThrow('Invalid Apple token');
+		).rejects.toMatchObject({ code: 'InvalidToken' });
 	});
 
 	test('native tokens still work without a nonce', async () => {
@@ -85,7 +85,7 @@ describe('verifyAppleIdentityToken', () => {
 
 		await expect(
 			verifyAppleIdentityToken(token, RAW_NONCE, keys)
-		).rejects.toThrow('Invalid Apple token');
+		).rejects.toMatchObject({ code: 'InvalidToken' });
 	});
 
 	test('web-issued tokens are rejected when the Services ID is not configured', async () => {
@@ -94,7 +94,7 @@ describe('verifyAppleIdentityToken', () => {
 
 		await expect(
 			verifyAppleIdentityToken(token, RAW_NONCE, keys)
-		).rejects.toThrow('Invalid Apple token');
+		).rejects.toMatchObject({ code: 'InvalidToken' });
 	});
 });
 

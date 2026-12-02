@@ -278,13 +278,6 @@ export const createOrderSchema = z.object({
 
 export type CreateOrderBody = z.infer<typeof createOrderSchema>;
 
-export const updateOrderSchema = z.object({
-	orderId: z.string(),
-	status: z.nativeEnum(OrderStatus)
-});
-
-export type UpdateOrderBody = z.infer<typeof updateOrderSchema>;
-
 // ─── Current User ───────────────────────────────────────────────────────────
 
 export const updateUserBodySchema = z.object({

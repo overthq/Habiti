@@ -12,10 +12,6 @@ import { timingSafeEqualString } from '../../utils/timingSafe';
 import * as UserData from '../data/users';
 import { getCustomerCredit, moveMoney } from '../data/ledger';
 import { runSerializable } from '../../utils/prisma';
-import * as StoreData from '../data/stores';
-import * as OrderData from '../data/orders';
-import * as CartData from '../data/carts';
-import * as CardData from '../data/cards';
 import * as SessionData from '../data/sessions';
 import * as Shapes from '../data/shapes';
 
@@ -27,27 +23,25 @@ import type { AppleIdentity } from './apple';
 import { EmailType } from '../../services/email';
 
 import type { AppEnv } from '../../types/hono';
-import type { CreateUserParams } from '../data/users';
-import { LogicError, LogicErrorCode } from './errors';
-import { UserFilters } from '../../utils/queries';
+import { track } from '../analytics';
+import { LogicError } from './errors';
+import { requireUser } from './permissions';
+import {
+	userFiltersToPrismaClause,
+	type UserFilters
+} from '../../utils/queries';
 
 export const register = async (c: Context<AppEnv>, args: unknown) => {
 	const { data, error } = registerBodySchema.safeParse(args);
 
 	if (error) {
-		throw new LogicError(
-			LogicErrorCode.ValidationFailed,
-			`Malformed input: ${error.message}`
-		);
+		throw new LogicError('ValidationFailed');
 	}
 
 	const existingUser = await UserData.getUserByEmail(c.var.prisma, data.email);
 
 	if (existingUser) {
-		throw new LogicError(
-			LogicErrorCode.InvalidInput,
-			'A user already exists with the specified email'
-		);
+		throw new LogicError('InvalidInput');
 	}
 
 	const user = await UserData.createUser(c.var.prisma, {
@@ -79,10 +73,7 @@ export const login = async (c: Context<AppEnv>, input: LoginInput) => {
 	const user = await UserData.getUserByEmail(c.var.prisma, input.email);
 
 	if (!user) {
-		throw new LogicError(
-			LogicErrorCode.UserNotFound,
-			'No user exists with the specified email'
-		);
+		throw new LogicError('UserNotFound');
 	}
 
 	const code = await cacheVerificationCode(c, input.email);
@@ -102,14 +93,28 @@ export const login = async (c: Context<AppEnv>, input: LoginInput) => {
 };
 
 export const getUsers = (c: Context<AppEnv>, filters?: UserFilters) => {
-	return UserData.getUsers(c.var.prisma, filters);
+	const { where, orderBy } = userFiltersToPrismaClause(filters);
+
+	return c.var.prisma.user.findMany({
+		where,
+		orderBy: orderBy ?? { createdAt: 'desc' },
+		select: Shapes.adminUser
+	});
 };
 
-export const getCurrentUser = (c: Context<AppEnv>) => {
-	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
+export const getCurrentUser = async (c: Context<AppEnv>) => {
+	const auth = requireUser(c);
+	const user = await UserData.getUserById(
+		c.var.prisma,
+		auth.id,
+		Shapes.currentUser
+	);
+
+	if (!user) {
+		throw new LogicError('UserNotFound');
 	}
-	return UserData.getUserById(c.var.prisma, c.var.auth.id, Shapes.currentUser);
+
+	return user;
 };
 
 interface UpdateUserInput {
@@ -125,7 +130,7 @@ export const updateUser = async (
 	const { userId, ...rest } = input;
 
 	if (!c.var.auth?.id || (userId !== c.var.auth.id && !c.var.isAdmin)) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	const changesEmail =
@@ -148,19 +153,15 @@ export const updateCurrentUser = (
 	c: Context<AppEnv>,
 	input: Omit<UpdateUserInput, 'userId'>
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
-	return updateUser(c, { ...input, userId: c.var.auth.id });
+	return updateUser(c, { ...input, userId: auth.id });
 };
 
 export const deleteCurrentUser = (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
-	return deleteUser(c, { userId: c.var.auth.id });
+	return deleteUser(c, { userId: auth.id });
 };
 
 interface DeleteUserInput {
@@ -174,33 +175,23 @@ export const deleteUser = async (
 	const { userId } = input;
 
 	if (!c.var.auth?.id || (userId !== c.var.auth.id && !c.var.isAdmin)) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
-	try {
-		return await UserData.deleteUser(c.var.prisma, userId);
-	} catch (error) {
-		if (error instanceof UserData.OutstandingCreditError) {
-			throw new LogicError(LogicErrorCode.OutstandingCredit);
-		}
-
-		throw error;
-	}
+	return UserData.deleteUser(c.var.prisma, userId);
 };
 
 export const getCurrentUserCredit = async (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
-	const balance = await getCustomerCredit(c.var.prisma, c.var.auth.id);
+	const balance = await getCustomerCredit(c.var.prisma, auth.id);
 
 	return { balance: Number(balance) };
 };
 
 export const getUserCredit = async (c: Context<AppEnv>, userId: string) => {
 	if (!c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	const balance = await getCustomerCredit(c.var.prisma, userId);
@@ -219,7 +210,7 @@ export const withdrawUserCredit = async (
 	input: WithdrawUserCreditInput
 ) => {
 	if (!c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	await runSerializable(c.var.prisma, async tx => {
@@ -235,86 +226,119 @@ export const withdrawUserCredit = async (
 
 	const balance = await getCustomerCredit(c.var.prisma, input.userId);
 
-	c.var.services.analytics.track({
-		event: 'customer_credit_withdrawn',
-		distinctId: c.var.auth?.id ?? 'system',
-		properties: {
-			userId: input.userId,
-			amount: input.amount,
-			reference: input.reference
-		}
+	track(c, 'customer_credit_withdrawn', null, {
+		userId: input.userId,
+		amount: input.amount,
+		reference: input.reference
 	});
 
 	return { balance: Number(balance) };
 };
 
-export const getFollowedStores = (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+export const getFollowedStores = async (c: Context<AppEnv>) => {
+	const auth = requireUser(c);
 
-	return StoreData.getFollowedStores(c.var.prisma, c.var.auth.id);
+	const followedStores = await c.var.prisma.storeFollower.findMany({
+		where: { followerId: auth.id },
+		select: { store: { select: Shapes.store } }
+	});
+
+	return followedStores.map(({ store }) => store);
 };
 
-export const getManagedStores = (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+export const getManagedStores = async (c: Context<AppEnv>) => {
+	const auth = requireUser(c);
 
-	return UserData.getManagedStores(c.var.prisma, c.var.auth.id);
+	const managedStores = await c.var.prisma.storeManager.findMany({
+		where: { managerId: auth.id },
+		select: { store: { select: Shapes.store } }
+	});
+
+	return managedStores.map(({ store }) => store);
 };
 
-export const getUserById = (c: Context<AppEnv>, userId: string) => {
-	return UserData.getUserById(c.var.prisma, userId, Shapes.adminUser);
+export const getUserById = async (c: Context<AppEnv>, userId: string) => {
+	const user = await UserData.getUserById(
+		c.var.prisma,
+		userId,
+		Shapes.adminUser
+	);
+
+	if (!user) {
+		throw new LogicError('UserNotFound');
+	}
+
+	return user;
 };
 
 export const getOrders = (
 	c: Context<AppEnv>,
 	query: Prisma.OrderFindManyArgs
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
-	return OrderData.getOrdersByUserId(c.var.prisma, c.var.auth.id, query);
+	return c.var.prisma.order.findMany({
+		orderBy: { createdAt: 'desc' },
+		...query,
+		where: { ...query.where, userId: auth.id },
+		select: {
+			...Shapes.order,
+			store: {
+				select: {
+					...Shapes.store,
+					addresses: { select: Shapes.address, take: 1 }
+				}
+			},
+			products: {
+				select: {
+					...Shapes.orderProduct,
+					product: { select: Shapes.product }
+				}
+			}
+		}
+	});
 };
 
 export const getCarts = (
 	c: Context<AppEnv>,
 	query: Prisma.CartFindManyArgs
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
-	return CartData.getCartsByUserId(c.var.prisma, c.var.auth.id, query);
+	return c.var.prisma.cart.findMany({
+		...query,
+		where: { ...query.where, userId: auth.id },
+		select: {
+			...Shapes.cart,
+			products: {
+				select: { ...Shapes.cartProduct, product: { select: Shapes.product } }
+			},
+			store: { select: Shapes.store }
+		}
+	});
 };
 
 export const getCards = (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
-	return CardData.getCardsByUserId(c.var.prisma, c.var.auth.id);
+	return c.var.prisma.card.findMany({
+		where: { userId: auth.id },
+		orderBy: { createdAt: 'desc' },
+		select: Shapes.card
+	});
 };
 
 export const getDeliveryAddresses = (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
 	return c.var.prisma.address.findMany({
-		where: { userId: c.var.auth.id },
+		where: { userId: auth.id },
 		orderBy: { createdAt: 'desc' }
 	});
 };
 
 export const getUserByEmail = (c: Context<AppEnv>, email: string) => {
 	return UserData.getUserByEmail(c.var.prisma, email);
-};
-
-export const createUser = (c: Context<AppEnv>, input: CreateUserParams) => {
-	return UserData.createUser(c.var.prisma, input);
 };
 
 export const createAnonymousUser = (c: Context<AppEnv>) => {
@@ -412,10 +436,7 @@ export const signInWithApple = async (
 
 		if (byEmail) {
 			if (byEmail.appleId && byEmail.appleId !== identity.appleId) {
-				throw new LogicError(
-					LogicErrorCode.InvalidCredentials,
-					'This email is already linked to a different Apple ID'
-				);
+				throw new LogicError('InvalidCredentials');
 			}
 
 			if (byEmail.isAnonymous) await revokeUserSessions(c, byEmail.id);
@@ -438,10 +459,7 @@ export const signInWithApple = async (
 	}
 
 	if (!createIfMissing) {
-		throw new LogicError(
-			LogicErrorCode.UserNotFound,
-			'No account is linked to this Apple ID'
-		);
+		throw new LogicError('UserNotFound');
 	}
 
 	const email = identity.emailVerified ? identity.email : null;
@@ -469,19 +487,15 @@ export const signInWithApple = async (
 };
 
 export const getCurrentUserSessions = (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
-	return SessionData.getUserSessions(c.var.prisma, c.var.auth.id);
+	return SessionData.getUserSessions(c.var.prisma, auth.id);
 };
 
 export const revokeCurrentUserSessions = async (c: Context<AppEnv>) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
-	await revokeUserSessions(c, c.var.auth.id);
+	await revokeUserSessions(c, auth.id);
 };
 
 const revokeUserSessions = async (
@@ -503,14 +517,12 @@ export const revokeCurrentUserSession = async (
 	c: Context<AppEnv>,
 	sessionId: string
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
 	const session = await SessionData.getSessionById(c.var.prisma, sessionId);
 
-	if (!session || session.userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.SessionNotFound);
+	if (!session || session.userId !== auth.id) {
+		throw new LogicError('SessionNotFound');
 	}
 
 	await SessionData.revokeSession(c.var.prisma, sessionId);
@@ -543,11 +555,11 @@ export const startEmailUpdate = async (c: Context<AppEnv>, email: string) => {
 		[email, user.email].includes(env.TEST_ACCOUNT_EMAIL);
 
 	if (usesTestAccount) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	if (await UserData.getUserByEmail(c.var.prisma, email)) {
-		throw new LogicError(LogicErrorCode.EmailTaken);
+		throw new LogicError('EmailTaken');
 	}
 
 	return user.email
@@ -570,7 +582,7 @@ export const confirmEmailUpdate = async (c: Context<AppEnv>, code: string) => {
 	const pending = await getPendingEmailUpdate(c, user.id);
 
 	if (Date.now() > pending.expiresAt) {
-		throw new LogicError(LogicErrorCode.CodeExpired);
+		throw new LogicError('CodeExpired');
 	}
 
 	const attempts = await c.var.redis.incr(emailUpdateAttemptsKey(user.id));
@@ -581,13 +593,13 @@ export const confirmEmailUpdate = async (c: Context<AppEnv>, code: string) => {
 
 	if (attempts > MAX_EMAIL_UPDATE_ATTEMPTS) {
 		await c.var.redis.del(emailUpdateKey(user.id));
-		throw new LogicError(LogicErrorCode.EmailUpdateNotFound);
+		throw new LogicError('EmailUpdateNotFound');
 	}
 
 	if (!timingSafeEqualString(pending.code, code)) {
 		if (attempts === MAX_EMAIL_UPDATE_ATTEMPTS) {
 			await c.var.redis.del(emailUpdateKey(user.id));
-			throw new LogicError(LogicErrorCode.EmailUpdateNotFound);
+			throw new LogicError('EmailUpdateNotFound');
 		}
 
 		const left = MAX_EMAIL_UPDATE_ATTEMPTS - attempts;
@@ -618,7 +630,7 @@ export const confirmEmailUpdate = async (c: Context<AppEnv>, code: string) => {
 			error instanceof Prisma.PrismaClientKnownRequestError &&
 			error.code === 'P2002'
 		) {
-			throw new LogicError(LogicErrorCode.EmailTaken);
+			throw new LogicError('EmailTaken');
 		}
 
 		throw error;
@@ -637,18 +649,16 @@ export const confirmEmailUpdate = async (c: Context<AppEnv>, code: string) => {
 };
 
 const getRequiredUser = async (c: Context<AppEnv>) => {
-	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
 	const user = await UserData.getUserById(
 		c.var.prisma,
-		c.var.auth.id,
+		auth.id,
 		Shapes.currentUser
 	);
 
 	if (!user) {
-		throw new LogicError(LogicErrorCode.UserNotFound);
+		throw new LogicError('UserNotFound');
 	}
 
 	return user;
@@ -661,7 +671,7 @@ const getPendingEmailUpdate = async (
 	const pending = await c.var.redis.get(emailUpdateKey(userId));
 
 	if (!pending) {
-		throw new LogicError(LogicErrorCode.EmailUpdateNotFound);
+		throw new LogicError('EmailUpdateNotFound');
 	}
 
 	return JSON.parse(pending);
@@ -680,7 +690,7 @@ const sendEmailUpdateCode = async (
 	});
 
 	if (!sent) {
-		throw new LogicError(LogicErrorCode.EmailNotSent);
+		throw new LogicError('EmailNotSent');
 	}
 
 	const pending: PendingEmailUpdate = {
@@ -703,4 +713,37 @@ const sendEmailUpdateCode = async (
 	}
 
 	return { step };
+};
+
+const GUEST_RETENTION_DAYS = 60;
+
+// Deleting a guest cascades to their carts, sessions and follows.
+export const pruneAnonymousUsers = async (c: Context<AppEnv>) => {
+	const before = new Date(Date.now() - GUEST_RETENTION_DAYS * 24 * 60 * 60_000);
+	let deleted = 0;
+
+	for (let i = 0; i < 100; i++) {
+		const guests = await c.var.prisma.user.findMany({
+			where: {
+				isAnonymous: true,
+				createdAt: { lt: before },
+				sessions: { none: { lastActiveAt: { gte: before } } },
+				orders: { none: {} },
+				ledgerAccounts: { none: {} }
+			},
+			take: 1_000,
+			select: { id: true }
+		});
+
+		if (guests.length === 0) break;
+
+		const { count } = await c.var.prisma.user.deleteMany({
+			where: { id: { in: guests.map(({ id }) => id) } }
+		});
+		deleted += count;
+
+		if (guests.length < 1_000) break;
+	}
+
+	c.var.logger.info({ deleted }, 'users.anonymous_pruned');
 };

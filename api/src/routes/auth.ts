@@ -8,7 +8,7 @@ import { authenticate, optionalAuth } from '../middleware/auth';
 import { rateLimit, composeRateLimits } from '../middleware/rateLimit';
 import { timingSafeEqualString } from '../utils/timingSafe';
 import { env } from '../config/env';
-import { LogicError, LogicErrorCode } from '../core/logic/errors';
+import { LogicError } from '../core/logic/errors';
 import * as AppleLogic from '../core/logic/apple';
 import * as AuthLogic from '../core/logic/auth';
 import * as UserLogic from '../core/logic/users';
@@ -100,7 +100,7 @@ auth.post(
 		const cachedCode = await AuthLogic.retrieveVerificationCode(c, email);
 
 		if (!cachedCode) {
-			throw new LogicError(LogicErrorCode.NotFound);
+			throw new LogicError('NotFound');
 		}
 
 		if (!timingSafeEqualString(cachedCode, code)) {
@@ -113,7 +113,7 @@ auth.post(
 		const existingUser = await UserLogic.getUserByEmail(c, email);
 
 		if (!existingUser) {
-			throw new LogicError(LogicErrorCode.UserNotFound);
+			throw new LogicError('UserNotFound');
 		}
 
 		// A guest signing in to an account adopts their anonymous data.

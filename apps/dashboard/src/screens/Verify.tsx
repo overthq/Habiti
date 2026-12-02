@@ -1,4 +1,3 @@
-import React from 'react';
 import { Pressable } from 'react-native';
 import { Button, Icon, Screen, Spacer, Typography } from '@habiti/components';
 import { zodResolver } from '@hookform/resolvers/zod';

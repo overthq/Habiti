@@ -1,0 +1,4 @@
+[test]
+root = "."
+pathIgnorePatterns = ["dist/**"]
+preload = ["./tests/setup.ts"]

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { assertStoreScope } from './permissions';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 
 const context = (vars: Record<string, unknown>) => ({ var: vars }) as any;
 
@@ -34,9 +34,7 @@ describe('assertStoreScope', () => {
 	test('rejects a target the claim does not name', () => {
 		const c = context({ auth: { id: 'manager' }, storeId: 'store-1' });
 
-		expect(codeOf(() => assertStoreScope(c, 'store-2'))).toBe(
-			LogicErrorCode.Forbidden
-		);
+		expect(codeOf(() => assertStoreScope(c, 'store-2'))).toBe('Forbidden');
 	});
 
 	/**
@@ -48,17 +46,15 @@ describe('assertStoreScope', () => {
 		const c = context({ auth: { id: 'someone' }, storeId: undefined });
 
 		expect(codeOf(() => assertStoreScope(c, 'store-1'))).toBe(
-			LogicErrorCode.StoreContextRequired
+			'StoreContextRequired'
 		);
 
-		expect(codeOf(() => assertStoreScope(c))).toBe(
-			LogicErrorCode.StoreContextRequired
-		);
+		expect(codeOf(() => assertStoreScope(c))).toBe('StoreContextRequired');
 	});
 
 	test('rejects an unauthenticated caller', () => {
 		expect(codeOf(() => assertStoreScope(context({}), 'store-1'))).toBe(
-			LogicErrorCode.NotAuthenticated
+			'NotAuthenticated'
 		);
 	});
 
@@ -74,8 +70,6 @@ describe('assertStoreScope', () => {
 	test('refuses an admin who names no store at all', () => {
 		const c = context({ auth: { id: 'admin-1' }, isAdmin: true });
 
-		expect(codeOf(() => assertStoreScope(c))).toBe(
-			LogicErrorCode.StoreContextRequired
-		);
+		expect(codeOf(() => assertStoreScope(c))).toBe('StoreContextRequired');
 	});
 });

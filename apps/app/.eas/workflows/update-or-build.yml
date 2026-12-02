@@ -4,6 +4,7 @@ jobs:
   fingerprint:
     name: Fingerprint
     type: fingerprint
+    environment: production
     env:
       EXPO_DEBUG: 1
   get_android_build:
@@ -50,6 +51,7 @@ jobs:
       build_id: ${{ needs.build_ios.outputs.build_id }}
   publish_android_update:
     name: Publish Android update
+    environment: production
     needs: [get_android_build]
     if: ${{ needs.get_android_build.outputs.build_id }}
     type: update
@@ -58,6 +60,7 @@ jobs:
       platform: android
   publish_ios_update:
     name: Publish iOS update
+    environment: production
     needs: [get_ios_build]
     if: ${{ needs.get_ios_build.outputs.build_id }}
     type: update

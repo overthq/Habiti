@@ -6,7 +6,7 @@ import type { Context } from 'hono';
 import * as SessionData from '../data/sessions';
 import * as AdminSessionData from '../data/adminSessions';
 import { env } from '../../config/env';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 import { runSerializable } from '../../utils/prisma';
 import { timingSafeEqualString } from '../../utils/timingSafe';
 import type { AppEnv, AuthPayload } from '../../types/hono';
@@ -200,11 +200,11 @@ export const rotateRefreshToken = async (
 			typ?: string;
 		};
 	} catch {
-		throw new LogicError(LogicErrorCode.InvalidToken);
+		throw new LogicError('InvalidToken');
 	}
 
 	if (decoded.typ === 'access') {
-		throw new LogicError(LogicErrorCode.InvalidToken);
+		throw new LogicError('InvalidToken');
 	}
 
 	const hash = sha256(token);
@@ -222,11 +222,11 @@ export const rotateRefreshToken = async (
 		});
 
 		if (!stored) {
-			throw new LogicError(LogicErrorCode.InvalidToken);
+			throw new LogicError('InvalidToken');
 		}
 
 		if (!timingSafeEqualString(hash, stored.hashedToken)) {
-			throw new LogicError(LogicErrorCode.InvalidToken);
+			throw new LogicError('InvalidToken');
 		}
 
 		if (stored.sessionId) {
@@ -234,7 +234,7 @@ export const rotateRefreshToken = async (
 				where: { id: stored.sessionId }
 			});
 			if (session?.revoked) {
-				throw new LogicError(LogicErrorCode.TokenReused);
+				throw new LogicError('TokenReused');
 			}
 		}
 
@@ -254,11 +254,12 @@ export const rotateRefreshToken = async (
 				data: { revoked: true }
 			});
 
-			throw new LogicError(LogicErrorCode.TokenReused);
+			// Thrown below instead: throwing here would undo the revocation.
+			return null;
 		}
 
 		if (new Date() > stored.expiresAt) {
-			throw new LogicError(LogicErrorCode.TokenExpired);
+			throw new LogicError('TokenExpired');
 		}
 
 		// Mark the old token revoked first.
@@ -305,20 +306,26 @@ export const rotateRefreshToken = async (
 			newRefreshTokenJwt: newJwt,
 			user: stored.user
 		};
-	}).catch(async (error: unknown) => {
-		// Reuse detection revokes the session in the DB; deny-list it too so
-		// access tokens already issued under it die now instead of living out
-		// their 10-minute TTL.
-		if (
-			error instanceof LogicError &&
-			error.code === LogicErrorCode.TokenReused &&
-			decoded.sessionId
-		) {
-			await SessionData.denySession(c.var.redis, decoded.sessionId);
-		}
+	})
+		.then(rotated => {
+			if (!rotated) throw new LogicError('TokenReused');
 
-		throw error;
-	});
+			return rotated;
+		})
+		.catch(async (error: unknown) => {
+			// Reuse detection revokes the session in the DB; deny-list it too so
+			// access tokens already issued under it die now instead of living out
+			// their 10-minute TTL.
+			if (
+				error instanceof LogicError &&
+				error.code === 'TokenReused' &&
+				decoded.sessionId
+			) {
+				await SessionData.denySession(c.var.redis, decoded.sessionId);
+			}
+
+			throw error;
+		});
 
 	const { userId, sessionId, newRefreshTokenJwt, user } = rotation;
 
@@ -362,10 +369,10 @@ export const verifyAccessToken = async (token: string) => {
 		const name = (e as any)?.name;
 
 		if (name === 'TokenExpiredError') {
-			throw new LogicError(LogicErrorCode.TokenExpired);
+			throw new LogicError('TokenExpired');
 		}
 
-		throw new LogicError(LogicErrorCode.InvalidToken);
+		throw new LogicError('InvalidToken');
 	}
 };
 
@@ -454,7 +461,7 @@ const decodeAdminToken = (token: string) => {
 	try {
 		return jwt.verify(token, env.JWT_SECRET) as DecodedAdminToken;
 	} catch {
-		throw new LogicError(LogicErrorCode.InvalidToken);
+		throw new LogicError('InvalidToken');
 	}
 };
 
@@ -465,7 +472,7 @@ export const rotateAdminRefreshToken = async (
 	const decoded = decodeAdminToken(token);
 
 	if (decoded.role !== 'admin' || decoded.typ === 'access') {
-		throw new LogicError(LogicErrorCode.InvalidToken);
+		throw new LogicError('InvalidToken');
 	}
 
 	const hash = sha256(token);
@@ -476,11 +483,11 @@ export const rotateAdminRefreshToken = async (
 		});
 
 		if (!stored) {
-			throw new LogicError(LogicErrorCode.InvalidToken);
+			throw new LogicError('InvalidToken');
 		}
 
 		if (!timingSafeEqualString(hash, stored.hashedToken)) {
-			throw new LogicError(LogicErrorCode.InvalidToken);
+			throw new LogicError('InvalidToken');
 		}
 
 		if (stored.sessionId) {
@@ -489,7 +496,7 @@ export const rotateAdminRefreshToken = async (
 			});
 
 			if (session?.revoked) {
-				throw new LogicError(LogicErrorCode.TokenReused);
+				throw new LogicError('TokenReused');
 			}
 		}
 
@@ -504,11 +511,12 @@ export const rotateAdminRefreshToken = async (
 				data: { revoked: true }
 			});
 
-			throw new LogicError(LogicErrorCode.TokenReused);
+			// Thrown below instead: throwing here would undo the revocation.
+			return null;
 		}
 
 		if (new Date() > stored.expiresAt) {
-			throw new LogicError(LogicErrorCode.TokenExpired);
+			throw new LogicError('TokenExpired');
 		}
 
 		await tx.adminRefreshToken.update({
@@ -551,24 +559,30 @@ export const rotateAdminRefreshToken = async (
 			sessionId: stored.sessionId,
 			refreshToken: newJwt
 		};
-	}).catch(async (error: unknown) => {
-		if (
-			error instanceof LogicError &&
-			error.code === LogicErrorCode.TokenReused &&
-			decoded.sessionId
-		) {
-			await SessionData.denySession(c.var.redis, decoded.sessionId);
-		}
+	})
+		.then(rotated => {
+			if (!rotated) throw new LogicError('TokenReused');
 
-		throw error;
-	});
+			return rotated;
+		})
+		.catch(async (error: unknown) => {
+			if (
+				error instanceof LogicError &&
+				error.code === 'TokenReused' &&
+				decoded.sessionId
+			) {
+				await SessionData.denySession(c.var.redis, decoded.sessionId);
+			}
+
+			throw error;
+		});
 
 	const admin = await c.var.prisma.admin.findUnique({
 		where: { id: result.adminId }
 	});
 
 	if (!admin) {
-		throw new LogicError(LogicErrorCode.AdminNotFound);
+		throw new LogicError('AdminNotFound');
 	}
 
 	const newAccessToken = await generateAccessToken({
@@ -593,4 +607,68 @@ export const generateCode = () => {
 
 export const getEmailCacheKey = (email: string) => {
 	return `email-${email}`;
+};
+
+// Revoked refresh tokens are kept this long so reuse detection can still trip.
+const SESSION_RETENTION_DAYS = 30;
+const PRUNE_BATCH_SIZE = 1_000;
+
+// Deletes in bounded batches so a long run never holds locks on hot tables.
+const deleteInBatches = async (
+	findIds: () => Promise<{ id: string }[]>,
+	deleteIds: (ids: string[]) => Promise<{ count: number }>
+) => {
+	let total = 0;
+
+	for (let i = 0; i < 100; i++) {
+		const ids = await findIds();
+		if (ids.length === 0) break;
+
+		const { count } = await deleteIds(ids.map(({ id }) => id));
+		total += count;
+
+		if (ids.length < PRUNE_BATCH_SIZE) break;
+	}
+
+	return total;
+};
+
+export const pruneSessions = async (c: Context<AppEnv>) => {
+	const { prisma } = c.var;
+	const before = new Date(
+		Date.now() - SESSION_RETENTION_DAYS * 24 * 60 * 60_000
+	);
+	const staleTokens = {
+		OR: [
+			{ expiresAt: { lt: before } },
+			{ revoked: true, updatedAt: { lt: before } }
+		]
+	};
+	const staleSessions = {
+		lastActiveAt: { lt: before },
+		refreshTokens: { none: {} }
+	};
+	const page = { take: PRUNE_BATCH_SIZE, select: { id: true } };
+
+	const refreshTokens = await deleteInBatches(
+		() => prisma.refreshToken.findMany({ where: staleTokens, ...page }),
+		ids => prisma.refreshToken.deleteMany({ where: { id: { in: ids } } })
+	);
+	const adminRefreshTokens = await deleteInBatches(
+		() => prisma.adminRefreshToken.findMany({ where: staleTokens, ...page }),
+		ids => prisma.adminRefreshToken.deleteMany({ where: { id: { in: ids } } })
+	);
+	const sessions = await deleteInBatches(
+		() => prisma.session.findMany({ where: staleSessions, ...page }),
+		ids => prisma.session.deleteMany({ where: { id: { in: ids } } })
+	);
+	const adminSessions = await deleteInBatches(
+		() => prisma.adminSession.findMany({ where: staleSessions, ...page }),
+		ids => prisma.adminSession.deleteMany({ where: { id: { in: ids } } })
+	);
+
+	c.var.logger.info(
+		{ refreshTokens, adminRefreshTokens, sessions, adminSessions },
+		'sessions.pruned'
+	);
 };

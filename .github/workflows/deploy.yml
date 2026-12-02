@@ -1,0 +1,155 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Deploy every target, even unchanged ones
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  deployments: read
+
+jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      api: ${{ steps.diff.outputs.api }}
+      workers: ${{ steps.diff.outputs.workers }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          changed() {
+            local environment=$1
+            shift
+            local deployed=""
+            while read -r id sha; do
+              state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state')
+              if [ "$state" = success ]; then
+                deployed=$sha
+                break
+              fi
+            done < <(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=$environment&per_page=30" --jq '.[] | "\(.id) \(.sha)"')
+
+            if [ "$FORCE" = true ] || [ -z "$deployed" ] || ! git cat-file -e "$deployed^{commit}" 2>/dev/null; then
+              echo "$environment: deploying (last successful deploy: ${deployed:-none})" >&2
+              return 0
+            fi
+            if [ -n "$(git diff --name-only "$deployed" HEAD -- "$@")" ]; then
+              echo "$environment: changed since $deployed" >&2
+              return 0
+            fi
+            echo "$environment: unchanged since $deployed" >&2
+            return 1
+          }
+
+          if changed production-api api; then
+            echo "api=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          workers='[]'
+          if changed production-web apps/web packages/data bun.lock package.json bunfig.toml; then
+            workers=$(jq -c '. + [{app: "web", url: "https://habiti.app"}]' <<< "$workers")
+          fi
+          if changed production-admin apps/admin packages/data packages/common bun.lock package.json bunfig.toml; then
+            workers=$(jq -c '. + [{app: "admin", url: "https://admin.habiti.app"}]' <<< "$workers")
+          fi
+          echo "workers=$workers" >> "$GITHUB_OUTPUT"
+
+  api:
+    name: Deploy api
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production-api
+      url: ${{ vars.API_URL }}
+    env:
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      SERVICE: ${{ vars.RENDER_SERVICE_ID }}
+    steps:
+      - name: Deploy this commit on Render
+        run: |
+          render() {
+            curl -fsS -H "Authorization: Bearer $RENDER_API_KEY" -H 'Accept: application/json' "$@"
+          }
+
+          id=$(render -X POST -H 'Content-Type: application/json' \
+            -d "{\"commitId\": \"$GITHUB_SHA\"}" \
+            "https://api.render.com/v1/services/$SERVICE/deploys" | jq -r '.id // empty')
+          # Render answers 202 without a body when the deploy waits behind another one.
+          while [ -z "$id" ]; do
+            sleep 5
+            id=$(render "https://api.render.com/v1/services/$SERVICE/deploys?limit=10" |
+              jq -r --arg sha "$GITHUB_SHA" '[.[].deploy | select(.commit.id == $sha)][0].id // empty')
+          done
+          echo "Render deploy $id"
+
+          while true; do
+            status=$(render "https://api.render.com/v1/services/$SERVICE/deploys/$id" | jq -r .status)
+            echo "$(date -u +%T) $status"
+            case "$status" in
+              live) break ;;
+              build_failed | update_failed | pre_deploy_failed | canceled | deactivated)
+                echo "::error::Render deploy $id ended as $status"
+                exit 1 ;;
+            esac
+            sleep 15
+          done
+
+      - name: Check the API is ready
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "$API_URL/health/ready"
+
+  workers:
+    name: Deploy ${{ matrix.app }}
+    needs: [changes, api]
+    if: >-
+      always() && needs.changes.result == 'success' && needs.changes.outputs.workers != '[]' &&
+      (needs.api.result == 'success' || needs.api.result == 'skipped')
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.workers) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production-${{ matrix.app }}
+      url: ${{ matrix.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Build
+        working-directory: apps/${{ matrix.app }}
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: bun run build
+      - name: Deploy
+        working-directory: apps/${{ matrix.app }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler deploy --message "${GITHUB_SHA::8}"

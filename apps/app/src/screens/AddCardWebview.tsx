@@ -1,4 +1,3 @@
-import React from 'react';
 import { Screen } from '@habiti/components';
 import { ActivityIndicator, View } from 'react-native';
 import { WebView } from 'react-native-webview';
