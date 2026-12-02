@@ -185,6 +185,69 @@ const moves = async (orderId: string) =>
 		})
 	).map(move => move.idempotencyKey.replace(`order:${orderId}:`, ''));
 
+describe('stock', () => {
+	const quantity = async (id: string) =>
+		(await prisma.product.findUniqueOrThrow({ where: { id } })).quantity;
+
+	test('an order takes it, empties the cart and asks for payment', async () => {
+		const { shopper, cart, products } = await scenarios.shopperWithCart(prisma);
+		const before = await quantity(products[0].id);
+
+		const { status, body } = await order(shopper, { cartId: cart.id });
+
+		expect(status).toBe(200);
+		expect(body.order).toMatchObject({
+			status: 'PaymentPending',
+			total: 3_300_000,
+			transactionFee: 59_500,
+			serviceFee: 10_000
+		});
+		expect(body.cardAuthorizationData.access_code).toBeString();
+		expect(await quantity(products[0].id)).toBe(before - 1);
+		expect(await prisma.cart.count({ where: { id: cart.id } })).toBe(0);
+	});
+
+	test('the last one cannot be sold twice', async () => {
+		const one = await scenarios.shopperWithCart(prisma);
+		const two = await scenarios.shopperWithCart(prisma);
+		const [belt, shoes] = [one.products[1], one.products[0]];
+		const carts = [one.cart, two.cart];
+		await prisma.cart.update({
+			where: { id: two.cart.id },
+			data: {
+				storeId: one.store.id,
+				products: {
+					deleteMany: {},
+					create: [belt, shoes].map(product => ({
+						productId: product.id,
+						quantity: 1
+					}))
+				}
+			}
+		});
+		await prisma.product.update({
+			where: { id: shoes.id },
+			data: { quantity: 1 }
+		});
+		const beltsBefore = await quantity(belt.id);
+
+		const results = await Promise.all([
+			order(one.shopper, { cartId: one.cart.id }),
+			order(two.shopper, { cartId: two.cart.id })
+		]);
+
+		expect(results.map(({ status }) => status).sort()).toEqual([200, 409]);
+		expect(await quantity(shoes.id)).toBe(0);
+		// The refused order gives back what it took of the other product.
+		expect(await quantity(belt.id)).toBe(beltsBefore - 1);
+		expect(
+			await prisma.cart.count({
+				where: { id: { in: carts.map(({ id }) => id) } }
+			})
+		).toBe(1);
+	});
+});
+
 describe('an order never advances without its money', () => {
 	test('an admin marking an order paid records the payment once', async () => {
 		const { orders } = await scenarios.storeWithOrders(prisma);
