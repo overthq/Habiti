@@ -626,6 +626,6 @@ model WebhookEvent {
 
   ledgerTransactions LedgerTransaction[]
 
-  @@unique([provider, externalId])
+  @@unique([provider, eventType, externalId])
   @@index([status, receivedAt])
 }

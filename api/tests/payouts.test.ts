@@ -144,6 +144,42 @@ describe('requesting a payout', () => {
 		});
 		expect(await payouts(seller)).toMatchObject([{ status: 'Failed' }]);
 	});
+
+	const httpError = (status: number, data?: unknown) =>
+		Object.assign(new Error(`Request failed with status code ${status}`), {
+			response: { status, data }
+		});
+
+	test.each([
+		[
+			'a dropped connection',
+			Object.assign(new Error(), { code: 'ECONNRESET' })
+		],
+		['a timeout', Object.assign(new Error(), { code: 'ECONNABORTED' })],
+		['a 502', httpError(502, '<html>')],
+		[
+			'a 500 from Paystack',
+			httpError(500, { status: false, message: 'Error' })
+		],
+		['a 400 that is not from Paystack', httpError(400, '<html>')],
+		[
+			'a duplicate reference',
+			httpError(400, { status: false, code: 'duplicate_reference' })
+		]
+	])('keeps the money pending after %s', async (_name, error) => {
+		const seller = await scenarios.storeWithBalance(prisma);
+		transfer.mockRejectedValueOnce(error);
+
+		const { status, body } = await requestPayout(seller, 4_000_000);
+
+		expect(status).toBe(201);
+		expect(body.transaction).toMatchObject({ status: 'Processing' });
+		expect(await payouts(seller)).toMatchObject([{ status: 'Processing' }]);
+		expect(await balance(seller)).toMatchObject({
+			pendingPayouts: 4_000_000,
+			available: 6_000_000
+		});
+	});
 });
 
 describe('settling a payout', () => {
@@ -176,6 +212,95 @@ describe('settling a payout', () => {
 			paidOut: 4_000_000,
 			pendingPayouts: 0,
 			available: 6_000_000
+		});
+	});
+
+	test('a failed transfer returns the money', async () => {
+		const { seller, payoutId } = await storeWithPayout();
+
+		await deliverWebhook('transfer.failed', {
+			id: randomInt(2 ** 40),
+			reason: 'Payout',
+			reference: payoutId
+		});
+
+		await eventually(async () =>
+			expect(await payouts(seller)).toMatchObject([{ status: 'Failed' }])
+		);
+		expect(await balance(seller)).toMatchObject({
+			pendingPayouts: 0,
+			available: 10_000_000
+		});
+	});
+
+	test('a transfer reversed after it succeeded returns the money once', async () => {
+		const { seller, payoutId } = await storeWithPayout();
+		const data = {
+			id: randomInt(2 ** 40),
+			reason: 'Payout',
+			reference: payoutId
+		};
+
+		await deliverWebhook('transfer.success', data);
+		await eventually(async () =>
+			expect(await payouts(seller)).toMatchObject([{ status: 'Settled' }])
+		);
+		await deliverWebhook('transfer.reversed', data);
+		await deliverWebhook('transfer.reversed', data);
+
+		await eventually(async () =>
+			expect(await payouts(seller)).toMatchObject([{ status: 'Failed' }])
+		);
+		expect(await balance(seller)).toMatchObject({
+			paidOut: 0,
+			pendingPayouts: 0,
+			available: 10_000_000
+		});
+		expect(
+			await prisma.webhookEvent.count({
+				where: { externalId: String(data.id) }
+			})
+		).toBe(2);
+	});
+
+	describe('when checked with Paystack', () => {
+		const verifyTransfer = spyOn(Paystack, 'verifyTransfer');
+
+		const checkAs = async (transferStatus: string) => {
+			const { seller, payoutId } = await storeWithPayout();
+			verifyTransfer.mockResolvedValueOnce({
+				status: true,
+				message: 'Transfer retrieved',
+				data: {
+					status: transferStatus,
+					reason: 'Payout',
+					transfer_code: 'TRF_1'
+				}
+			} as never);
+
+			await send('POST', '/payments/verify-transfer', {
+				body: { transferId: payoutId }
+			});
+
+			return (await payouts(seller))[0]!.status;
+		};
+
+		test.each(['failed', 'reversed', 'abandoned', 'rejected', 'blocked'])(
+			'a %s transfer fails it',
+			async transferStatus => {
+				expect(await checkAs(transferStatus)).toBe('Failed');
+			}
+		);
+
+		test.each(['pending', 'otp', 'received'])(
+			'a %s transfer leaves it in progress',
+			async transferStatus => {
+				expect(await checkAs(transferStatus)).toBe('Processing');
+			}
+		);
+
+		test('a successful transfer settles it', async () => {
+			expect(await checkAs('success')).toBe('Settled');
 		});
 	});
 

@@ -25,6 +25,9 @@ interface RecordWebhookEventParams {
 	payload: unknown;
 }
 
+// `externalId` is the transfer's or charge's id, which its later events share:
+// a transfer can succeed and then be reversed.
+//
 // Stores a delivery before it is handled, so a crash or a handler error leaves
 // a row that can be retried. `done` is set when an earlier delivery of the same
 // event already finished; one that failed or never completed is handled again.
@@ -53,8 +56,9 @@ export const recordWebhookEvent = async (
 
 		const existing = await prisma.webhookEvent.update({
 			where: {
-				provider_externalId: {
+				provider_eventType_externalId: {
 					provider: params.provider,
+					eventType: params.eventType,
 					externalId: params.externalId
 				}
 			},

@@ -26,10 +26,8 @@ afterEach(() => {
 });
 
 const stored = (id: number) =>
-	prisma.webhookEvent.findUniqueOrThrow({
-		where: {
-			provider_externalId: { provider: 'paystack', externalId: String(id) }
-		}
+	prisma.webhookEvent.findFirstOrThrow({
+		where: { provider: 'paystack', externalId: String(id) }
 	});
 
 // Waits for the event to be handled, which happens after the response.
