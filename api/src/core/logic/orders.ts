@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import {
 	OrderStatus,
 	ProductStatus,
+	PushTokenType,
 	type Card,
 	type Cart,
 	type CartProduct,
@@ -359,4 +360,92 @@ const announceOrderStatus = (
 			recipientTokens: [pushToken.token]
 		});
 	}
+};
+
+// Paystack Checkout keeps a transfer open for about 30 minutes; 5 more cover a
+// transfer that lands at the end of it.
+const PAYMENT_WINDOW_MINUTES = 35;
+const PICKUP_CONFIRMATION_DAYS = 5;
+
+export const expirePendingPayments = async (c: Context<AppEnv>) => {
+	const cutoff = new Date(Date.now() - PAYMENT_WINDOW_MINUTES * 60_000);
+
+	const stale = await c.var.prisma.order.findMany({
+		where: { status: OrderStatus.PaymentPending, createdAt: { lt: cutoff } },
+		include: {
+			products: true,
+			store: { select: { name: true } },
+			user: {
+				include: { pushTokens: { where: { type: PushTokenType.Shopper } } }
+			}
+		}
+	});
+
+	let expired = 0;
+
+	for (const order of stale) {
+		// A charge may have paid the order since the query above. Re-check in
+		// the same transaction as the restock so it is never unwound.
+		const cancelled = await runSerializable(c.var.prisma, async tx => {
+			const current = await tx.order.findUnique({ where: { id: order.id } });
+
+			if (current?.status !== OrderStatus.PaymentPending) return false;
+
+			await OrderData.restoreProductQuantities(tx, {
+				products: order.products
+			});
+			await OrderData.updateOrderStatus(tx, current, OrderStatus.Cancelled);
+
+			return true;
+		});
+
+		if (!cancelled) continue;
+
+		expired++;
+
+		if (order.user.pushTokens.length > 0) {
+			await c.var.services.notifications.queueNotification({
+				type: NotificationType.OrderCancelled,
+				data: { orderId: order.id, storeName: order.store.name },
+				recipientTokens: order.user.pushTokens.map(({ token }) => token)
+			});
+		}
+	}
+
+	c.var.logger.info({ found: stale.length, expired }, 'orders.unpaid_expired');
+};
+
+export const completeStalePickups = async (c: Context<AppEnv>) => {
+	const cutoff = new Date(
+		Date.now() - PICKUP_CONFIRMATION_DAYS * 24 * 60 * 60_000
+	);
+
+	const stale = await c.var.prisma.order.findMany({
+		where: {
+			status: OrderStatus.ReadyForPickup,
+			readyForPickupAt: { lt: cutoff }
+		},
+		select: { id: true }
+	});
+
+	let completed = 0;
+
+	for (const { id } of stale) {
+		const done = await runSerializable(c.var.prisma, async tx => {
+			const current = await tx.order.findUnique({ where: { id } });
+
+			if (current?.status !== OrderStatus.ReadyForPickup) return false;
+
+			await OrderData.updateOrderStatus(tx, current, OrderStatus.Completed);
+
+			return true;
+		});
+
+		if (done) completed++;
+	}
+
+	c.var.logger.info(
+		{ found: stale.length, completed },
+		'orders.stale_pickups_completed'
+	);
 };

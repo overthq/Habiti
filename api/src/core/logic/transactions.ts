@@ -9,7 +9,7 @@ import * as StoreData from '../data/stores';
 import { TransactionFilters } from '../data/transactions';
 import type { AppEnv } from '../../types/hono';
 import { track } from '../analytics';
-import { TransactionStatus } from '../../generated/prisma/client';
+import { PayoutStatus, TransactionStatus } from '../../generated/prisma/client';
 import { LogicError } from './errors';
 import { assertStoreScope, requireUser } from './permissions';
 import { runSerializable } from '../../utils/prisma';
@@ -253,4 +253,60 @@ export const updatePayoutTransactionStatus = async (
 		(await TransactionData.getPayoutTransaction(c.var.prisma, updated.id)) ??
 		updated
 	);
+};
+
+// Paystack usually reports a transfer within minutes; one still unresolved
+// after a day needs a person.
+const PAYOUT_SETTLE_MINUTES = 10;
+const PAYOUT_STUCK_HOURS = 24;
+
+export const reconcilePayouts = async (c: Context<AppEnv>) => {
+	const payouts = await TransactionData.getProcessingPayouts(
+		c.var.prisma,
+		new Date(Date.now() - PAYOUT_SETTLE_MINUTES * 60_000)
+	);
+
+	let resolved = 0;
+
+	for (const payout of payouts) {
+		const context = {
+			payoutId: payout.id,
+			storeId: payout.storeId,
+			createdAt: payout.createdAt
+		};
+
+		let transferStatus: string | undefined;
+
+		try {
+			const transfer = await PaymentLogic.verifyTransfer(c, {
+				transferId: payout.id
+			});
+			transferStatus = transfer.status;
+		} catch (error) {
+			c.var.logger.error({ ...context, err: error }, 'payouts.verify_failed');
+		}
+
+		const current = await TransactionData.getPayoutById(
+			c.var.prisma,
+			payout.id
+		);
+
+		if (current?.status !== PayoutStatus.Processing) {
+			resolved++;
+		} else if (
+			Date.now() - payout.createdAt.getTime() >
+			PAYOUT_STUCK_HOURS * 60 * 60_000
+		) {
+			// A missing transfer is not failed automatically: the wrong Paystack
+			// key also answers 404, and would refund payouts that were sent.
+			c.var.logger.error({ ...context, transferStatus }, 'payouts.stuck');
+			Sentry.captureMessage('Payout stuck in Processing', {
+				level: 'error',
+				tags: { feature: 'payout', storeId: payout.storeId },
+				extra: { ...context, transferStatus }
+			});
+		}
+	}
+
+	c.var.logger.info({ found: payouts.length, resolved }, 'payouts.reconciled');
 };

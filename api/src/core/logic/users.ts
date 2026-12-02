@@ -714,3 +714,36 @@ const sendEmailUpdateCode = async (
 
 	return { step };
 };
+
+const GUEST_RETENTION_DAYS = 60;
+
+// Deleting a guest cascades to their carts, sessions and follows.
+export const pruneAnonymousUsers = async (c: Context<AppEnv>) => {
+	const before = new Date(Date.now() - GUEST_RETENTION_DAYS * 24 * 60 * 60_000);
+	let deleted = 0;
+
+	for (let i = 0; i < 100; i++) {
+		const guests = await c.var.prisma.user.findMany({
+			where: {
+				isAnonymous: true,
+				createdAt: { lt: before },
+				sessions: { none: { lastActiveAt: { gte: before } } },
+				orders: { none: {} },
+				ledgerAccounts: { none: {} }
+			},
+			take: 1_000,
+			select: { id: true }
+		});
+
+		if (guests.length === 0) break;
+
+		const { count } = await c.var.prisma.user.deleteMany({
+			where: { id: { in: guests.map(({ id }) => id) } }
+		});
+		deleted += count;
+
+		if (guests.length < 1_000) break;
+	}
+
+	c.var.logger.info({ deleted }, 'users.anonymous_pruned');
+};

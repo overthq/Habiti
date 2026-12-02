@@ -1,0 +1,108 @@
+# Scheduled jobs for the API. Each runs `bun run job <name>` (api/src/scripts/jobs.ts)
+# and copies its environment from habiti-api, which this Blueprint does not manage.
+
+services:
+  - type: cron
+    name: habiti-job-replay-webhooks
+    runtime: node
+    region: ohio
+    repo: https://github.com/overthq/Habiti
+    branch: main
+    rootDir: api
+    buildCommand: bun install && bun run prisma generate
+    startCommand: bun run job replay-webhooks
+    schedule: '* * * * *'
+    envVars: &env
+      - key: DATABASE_URL
+        fromService:
+          type: web
+          name: habiti-api
+          envVarKey: DATABASE_URL
+      - key: REDIS_URL
+        fromService:
+          type: web
+          name: habiti-api
+          envVarKey: REDIS_URL
+      - key: JWT_SECRET
+        fromService:
+          type: web
+          name: habiti-api
+          envVarKey: JWT_SECRET
+      - key: PAYSTACK_SECRET_KEY
+        fromService:
+          type: web
+          name: habiti-api
+          envVarKey: PAYSTACK_SECRET_KEY
+      - key: CLOUDINARY_CLOUD_NAME
+        fromService:
+          type: web
+          name: habiti-api
+          envVarKey: CLOUDINARY_CLOUD_NAME
+      - key: CLOUDINARY_API_KEY
+        fromService:
+          type: web
+          name: habiti-api
+          envVarKey: CLOUDINARY_API_KEY
+      - key: CLOUDINARY_API_SECRET
+        fromService:
+          type: web
+          name: habiti-api
+          envVarKey: CLOUDINARY_API_SECRET
+      - key: SENTRY_DSN
+        fromService:
+          type: web
+          name: habiti-api
+          envVarKey: SENTRY_DSN
+      - key: NODE_ENV
+        fromService:
+          type: web
+          name: habiti-api
+          envVarKey: NODE_ENV
+
+  - type: cron
+    name: habiti-job-expire-pending-payments
+    runtime: node
+    region: ohio
+    repo: https://github.com/overthq/Habiti
+    branch: main
+    rootDir: api
+    buildCommand: bun install && bun run prisma generate
+    startCommand: bun run job expire-pending-payments
+    schedule: '*/5 * * * *'
+    envVars: *env
+
+  - type: cron
+    name: habiti-job-reconcile-payouts
+    runtime: node
+    region: ohio
+    repo: https://github.com/overthq/Habiti
+    branch: main
+    rootDir: api
+    buildCommand: bun install && bun run prisma generate
+    startCommand: bun run job reconcile-payouts
+    schedule: '*/10 * * * *'
+    envVars: *env
+
+  - type: cron
+    name: habiti-job-complete-stale-pickups
+    runtime: node
+    region: ohio
+    repo: https://github.com/overthq/Habiti
+    branch: main
+    rootDir: api
+    buildCommand: bun install && bun run prisma generate
+    startCommand: bun run job complete-stale-pickups
+    schedule: '0 * * * *'
+    envVars: *env
+
+  - type: cron
+    name: habiti-job-prune
+    runtime: node
+    region: ohio
+    repo: https://github.com/overthq/Habiti
+    branch: main
+    rootDir: api
+    buildCommand: bun install && bun run prisma generate
+    startCommand: bun run job prune
+    schedule: '0 1 * * *'
+    envVars: *env

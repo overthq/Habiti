@@ -107,7 +107,12 @@ export const updateOrderStatus = async (
 ) => {
 	const updated = await tx.order.update({
 		where: { id: order.id },
-		data: { status },
+		data: {
+			status,
+			...(status === OrderStatus.ReadyForPickup && {
+				readyForPickupAt: new Date()
+			})
+		},
 		include: {
 			products: { include: { product: true } },
 			store: true,

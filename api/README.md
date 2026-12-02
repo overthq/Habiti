@@ -12,13 +12,17 @@ bun start-redis # Only necessary if Redis isn't running in the background.
 bun dev:api
 ```
 
-## Operational scripts
+## Scheduled jobs
 
-Run from `api/`, on cron. Nothing schedules these in-process.
+`src/scripts/jobs.ts` runs each job, and `render.yaml` at the repository root runs it on Render on the schedule it lists. Sentry Crons alerts when a run is missed or fails. Run one by hand from `api/` with `bun run job <name>`.
 
-- `bun run replay-webhooks`: every minute. Retries Paystack deliveries that were stored but never finished, from 2 minutes after they arrive, backing off up to an hour, for 6 attempts in all. A delivery that fails its last attempt is reported to Sentry. It also asks Paystack again for refunds it did not accept. `--dry-run` lists unfinished deliveries; `--force` retries them all, including exhausted ones.
-- `bun run expire-pending-payments`: every few minutes. Cancels orders still in `PaymentPending` after 35 minutes (`PAYMENT_PENDING_EXPIRY_MINUTES`), restores their stock and notifies the shopper.
-- `bun run reconcile-payouts [--dry-run]`: every few minutes. Asks Paystack about payouts still `Processing` after 10 minutes and settles or fails them to match. Payouts unresolved after 24 hours are logged as `reconcile_payouts.stuck`; check them on the Paystack dashboard, then resolve them from the admin panel.
+- `replay-webhooks`, every minute: retries Paystack deliveries that were stored but never finished, from 2 minutes after they arrive, backing off up to an hour, for 6 attempts. A delivery that fails its last attempt is reported to Sentry. It also asks Paystack again for refunds it did not accept. `--force` retries every unfinished delivery, including exhausted ones.
+- `expire-pending-payments`, every 5 minutes: cancels orders still unpaid after 35 minutes, restores their stock and tells the shopper.
+- `reconcile-payouts`, every 10 minutes: asks Paystack about payouts still `Processing` after 10 minutes and settles or fails them to match. One still unresolved after 24 hours is reported to Sentry; check it on the Paystack dashboard, then resolve it from the admin panel.
+- `complete-stale-pickups`, hourly: completes orders left ready for pickup for 5 days, which makes the store's money available.
+- `prune`, daily at 01:00 UTC: deletes expired and long-revoked sessions and refresh tokens, and guests idle for 60 days who never ordered or held credit.
+
+`bun run repair-store-balances [--write-off]` is run by hand: it reports negative store balances and, with the flag, writes them off.
 
 ## Tracing
 

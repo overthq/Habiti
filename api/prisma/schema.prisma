@@ -104,6 +104,7 @@ model Order {
   // The Paystack charge that paid the order, so a second payment can be told
   // apart from a redelivery of the first.
   paymentReference String?        @unique
+  readyForPickupAt DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
   products         OrderProduct[]
