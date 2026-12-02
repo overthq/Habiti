@@ -154,6 +154,9 @@ jobs:
       - name: Run API tests
         working-directory: api
         run: bun run test
+      - name: Install ffmpeg for Playwright videos
+        working-directory: apps/web
+        run: bunx playwright install ffmpeg
       - name: Run Playwright
         run: bun run e2e:web
         env:
