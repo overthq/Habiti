@@ -2,43 +2,20 @@ import { describe, expect, test } from 'bun:test';
 
 import prisma from '../../config/prisma';
 import { scenarios } from '../../test/factories';
-import {
-	authedRequest,
-	createFakeServices,
-	createTestApp,
-	signAccessToken
-} from '../../test/helpers';
+import { createTestApp } from '../../test/helpers';
 import { AccessTokenRole } from './auth';
 import { handleChargeSuccess } from './payments';
 import { rootLogger } from '../../services/logger';
 
-const suite = process.env.DATABASE_URL?.includes('_e2e')
-	? describe
-	: describe.skip;
+const { send, services } = createTestApp({ prisma });
 
-const services = createFakeServices();
-Object.assign(services.notifications, { queueNotification: async () => {} });
+const admin = { role: AccessTokenRole.Admin };
 
-const { app } = createTestApp({ prisma, services });
-
-const asAdmin = async (method: string, path: string, body: unknown) =>
-	app.request(
-		authedRequest(
-			`/admin${path}`,
-			await signAccessToken({ role: AccessTokenRole.Admin }),
-			{ method, body: JSON.stringify(body) }
-		)
-	);
-
-const bulk = async (ids: string[], value: string) => {
-	const res = await asAdmin('POST', '/orders/bulk', {
-		ids,
-		field: 'status',
-		value
+const bulk = (ids: string[], value: string) =>
+	send('POST', '/admin/orders/bulk', {
+		as: admin,
+		body: { ids, field: 'status', value }
 	});
-
-	return { status: res.status, body: await res.json() };
-};
 
 const status = async (id: string) =>
 	(await prisma.order.findUniqueOrThrow({ where: { id } })).status;
@@ -52,7 +29,7 @@ const moves = async (orderId: string) =>
 		})
 	).map(move => move.idempotencyKey.replace(`order:${orderId}:`, ''));
 
-suite('an order never advances without its money', () => {
+describe('an order never advances without its money', () => {
 	test('an admin marking an order paid records the payment once', async () => {
 		const { orders } = await scenarios.storeWithOrders(prisma);
 		const { id } = orders.unpaid;
@@ -61,7 +38,10 @@ suite('an order never advances without its money', () => {
 			data: { serviceFee: 10_000 }
 		});
 
-		const paid = await asAdmin('PUT', `/orders/${id}`, { status: 'Pending' });
+		const paid = await send('PUT', `/admin/orders/${id}`, {
+			as: admin,
+			body: { status: 'Pending' }
+		});
 
 		expect(paid.status).toBe(200);
 		expect(await moves(id)).toEqual(['paid', 'paid:fee']);

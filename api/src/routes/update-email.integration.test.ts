@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from 'bun:test';
+import { beforeEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'crypto';
 
 import prisma from '../config/prisma';
@@ -8,26 +8,10 @@ import { handleChargeSuccess } from '../core/logic/payments';
 import { AccessTokenRole } from '../core/logic/auth';
 import { EmailType } from '../services/email';
 import { scenarios } from '../test/factories';
-import {
-	createFakeServices,
-	createTestApp,
-	signAccessToken
-} from '../test/helpers';
+import { createTestApp } from '../test/helpers';
 
-const suite = process.env.DATABASE_URL?.includes('_e2e')
-	? describe
-	: describe.skip;
-
-const sendMail = mock(
-	async (_: { emailType: EmailType; email: string; code?: string }) => true
-);
-const { app, redis } = createTestApp({
-	prisma,
-	services: {
-		...createFakeServices(),
-		email: { sendMail }
-	} as unknown as ReturnType<typeof createFakeServices>
-});
+const { send, redis, services } = createTestApp({ prisma });
+const { sendMail } = services.email;
 
 const newEmail = () => `new-${randomUUID()}@e2e.habiti.test`;
 
@@ -39,25 +23,15 @@ const createClient = async (isAnonymous = false) => {
 	const session = await SessionData.createSession(prisma, {
 		userId: shopper.id
 	});
-	const token = await signAccessToken({
+	const as = {
 		userId: shopper.id,
 		email: shopper.email,
 		sessionId: session.id,
 		isAnonymous
-	});
-
-	const post = async (path: string, body?: unknown) => {
-		const res = await app.request(`/users/current/update-email${path}`, {
-			method: 'POST',
-			headers: {
-				'content-type': 'application/json',
-				authorization: `Bearer ${token}`
-			},
-			...(body ? { body: JSON.stringify(body) } : {})
-		});
-
-		return { status: res.status, body: (await res.json()) as any };
 	};
+
+	const post = (path: string, body?: unknown) =>
+		send('POST', `/users/current/update-email${path}`, { as, body });
 
 	return {
 		shopper,
@@ -76,7 +50,7 @@ beforeEach(() => {
 	sendMail.mockImplementation(async () => true);
 });
 
-suite('updating an email', () => {
+describe('updating an email', () => {
 	test('confirms the current address, then the new one', async () => {
 		const client = await createClient();
 		const other = await SessionData.createSession(prisma, {
@@ -202,15 +176,10 @@ suite('updating an email', () => {
 
 	test('an admin changing an email signs the user out', async () => {
 		const client = await createClient();
-		const token = await signAccessToken({ role: AccessTokenRole.Admin });
 		const put = (body: unknown) =>
-			app.request(`/admin/users/${client.shopper.id}`, {
-				method: 'PUT',
-				headers: {
-					'content-type': 'application/json',
-					authorization: `Bearer ${token}`
-				},
-				body: JSON.stringify(body)
+			send('PUT', `/admin/users/${client.shopper.id}`, {
+				as: { role: AccessTokenRole.Admin },
+				body
 			});
 		const openSessions = () =>
 			SessionData.getUserSessions(prisma, client.shopper.id);
@@ -223,7 +192,7 @@ suite('updating an email', () => {
 	});
 });
 
-suite('saving a card', () => {
+describe('saving a card', () => {
 	test('follows the buyer, not the email that was charged', async () => {
 		const { shopper, orders } = await scenarios.storeWithOrders(prisma);
 		const charged = shopper.email!;

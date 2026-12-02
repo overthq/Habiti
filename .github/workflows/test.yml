@@ -71,9 +71,7 @@ jobs:
           bun run db:migrate:e2e
       - name: Run API tests
         working-directory: api
-        env:
-          RATE_LIMIT_DISABLED: 'false'
-        run: bun --env-file=../.env.e2e --env-file=../.env.e2e.local test src
+        run: bun run test
       - name: Install Chromium
         working-directory: apps/web
         run: bunx playwright install --with-deps chromium

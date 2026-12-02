@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 
 import prisma from '../../config/prisma';
 import {
@@ -20,10 +20,7 @@ import { transitionOrderToPending } from '../logic/payments';
 import { runSerializable } from '../../utils/prisma';
 
 // Runs against real Postgres, because the balance recalculation and the
-// ledger's triggers only exist there. Skipped when no database is configured.
-
-const hasDatabase = Boolean(process.env.DATABASE_URL);
-const suite = hasDatabase ? describe : describe.skip;
+// ledger's triggers only exist there.
 
 const SUFFIX = `ledger-it-${Date.now()}`;
 const STORE_ID = `store-${SUFFIX}`;
@@ -88,7 +85,7 @@ const expectRejection = async (
 	throw new Error(`expected a rejection matching ${pattern}`);
 };
 
-suite('ledger against postgres', () => {
+describe('ledger against postgres', () => {
 	beforeAll(async () => {
 		await prisma.store.create({
 			data: { id: STORE_ID, name: `Test Store ${SUFFIX}` }
@@ -113,55 +110,6 @@ suite('ledger against postgres', () => {
 				status
 			}))
 		});
-	});
-
-	afterAll(async () => {
-		// Ledger rows are immutable by trigger, so removing test data takes a
-		// deliberate override.
-		await prisma.$executeRawUnsafe(
-			'ALTER TABLE "LedgerEntry" DISABLE TRIGGER "LedgerEntry_immutable"'
-		);
-		await prisma.$executeRawUnsafe(
-			'ALTER TABLE "LedgerTransaction" DISABLE TRIGGER "LedgerTransaction_immutable"'
-		);
-
-		// The triggers must come back on even if the cleanup fails.
-		try {
-			// Whole ledger transactions, including the platform's side of each.
-			const ledgerTransactions = await prisma.ledgerTransaction.findMany({
-				where: {
-					OR: [
-						{ orderId: { contains: SUFFIX } },
-						{ entries: { some: { account: { storeId: STORE_ID } } } }
-					]
-				},
-				select: { id: true }
-			});
-			const ids = ledgerTransactions.map(t => t.id);
-
-			await prisma.transaction.deleteMany({ where: { storeId: STORE_ID } });
-			await prisma.ledgerEntry.deleteMany({
-				where: { transactionId: { in: ids } }
-			});
-			await prisma.ledgerTransaction.deleteMany({
-				where: { id: { in: ids } }
-			});
-			await prisma.ledgerAccount.deleteMany({
-				where: { OR: [{ storeId: STORE_ID }, { userId: USER_ID }] }
-			});
-			await prisma.payout.deleteMany({ where: { storeId: STORE_ID } });
-			await prisma.order.deleteMany({ where: { storeId: STORE_ID } });
-		} finally {
-			await prisma.$executeRawUnsafe(
-				'ALTER TABLE "LedgerEntry" ENABLE TRIGGER "LedgerEntry_immutable"'
-			);
-			await prisma.$executeRawUnsafe(
-				'ALTER TABLE "LedgerTransaction" ENABLE TRIGGER "LedgerTransaction_immutable"'
-			);
-		}
-
-		await prisma.store.deleteMany({ where: { id: STORE_ID } });
-		await prisma.user.deleteMany({ where: { id: USER_ID } });
 	});
 
 	test('a payment moves the order to Pending and is unrealized revenue', async () => {

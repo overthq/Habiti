@@ -55,7 +55,7 @@ Most coverage is end-to-end: Playwright drives the consumer web app (`apps/web/e
 ```bash
 bun e2e:web          # Playwright; starts the e2e stack itself if it is not running
 bun e2e:dashboard    # Maestro; needs `bun stack --e2e` and the dev client on a simulator
-cd api && bun test src
+bun run --cwd api test  # Against the e2e database; needs Postgres, and refuses any other database
 ```
 
 Tests build their state through `scenarios` in `api/src/test/factories.ts` and then act and assert only through the UI. Before writing, running or debugging an e2e test, or driving a running app to check a change, use the `e2e` skill.

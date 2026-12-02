@@ -2,55 +2,28 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 
 import prisma from '../config/prisma';
 import { scenarios } from '../test/factories';
-import {
-	authedRequest,
-	createFakeServices,
-	createTestApp,
-	signAccessToken
-} from '../test/helpers';
+import { createTestApp } from '../test/helpers';
 import { AccessTokenRole } from '../core/logic/auth';
 
-const suite = process.env.DATABASE_URL?.includes('_e2e')
-	? describe
-	: describe.skip;
-
-const services = createFakeServices();
-Object.assign(services.notifications, { queueNotification: async () => {} });
-
-const { app } = createTestApp({ prisma, services });
+const { send } = createTestApp({ prisma });
 
 type Seller = { merchant: { id: string }; store: { id: string } };
 
-const send = async (
-	token: string,
-	method: string,
-	path: string,
-	body?: unknown
-) =>
-	app.request(
-		authedRequest(path, token, {
-			method,
-			...(body ? { body: JSON.stringify(body) } : {})
-		})
-	);
-
-const asSeller = async (
+const asSeller = (
 	{ merchant, store }: Seller,
 	method: string,
 	path: string,
 	body?: unknown
 ) =>
-	send(
-		await signAccessToken({ userId: merchant.id, storeId: store.id }),
-		method,
-		`/stores/current${path}`,
+	send(method, `/stores/current${path}`, {
+		as: { userId: merchant.id, storeId: store.id },
 		body
-	);
+	});
 
 const orderStatus = async (id: string) =>
 	(await prisma.order.findUniqueOrThrow({ where: { id } })).status;
 
-suite('a store can only change what it owns', () => {
+describe('a store can only change what it owns', () => {
 	let shop: Awaited<ReturnType<typeof scenarios.storeWithOrders>>;
 	let rival: Awaited<ReturnType<typeof scenarios.storeWithProducts>>;
 
@@ -104,18 +77,15 @@ suite('a store can only change what it owns', () => {
 
 	test("an admin can still update any store's order", async () => {
 		const { orders } = await scenarios.storeWithOrders(prisma);
-		const token = await signAccessToken({ role: AccessTokenRole.Admin });
+		const as = { role: AccessTokenRole.Admin };
 
-		const moved = await send(
-			token,
-			'PUT',
-			`/admin/orders/${orders.pending.id}`,
-			{
-				status: 'ReadyForPickup'
-			}
-		);
-		const paid = await send(token, 'PUT', `/admin/orders/${orders.unpaid.id}`, {
-			status: 'Pending'
+		const moved = await send('PUT', `/admin/orders/${orders.pending.id}`, {
+			as,
+			body: { status: 'ReadyForPickup' }
+		});
+		const paid = await send('PUT', `/admin/orders/${orders.unpaid.id}`, {
+			as,
+			body: { status: 'Pending' }
 		});
 
 		expect(moved.status).toBe(200);
@@ -195,19 +165,17 @@ suite('a store can only change what it owns', () => {
 			});
 		const before = await contents();
 
-		const res = await app.request('/carts/products', {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({
+		const res = await send('POST', '/carts/products', {
+			body: {
 				storeId: store.id,
 				productId: products[0].id,
 				quantity: 4,
 				cartId: cart.id
-			})
+			}
 		});
 
 		expect(res.status).toBe(200);
-		expect((await res.json()).cartProduct.cartId).not.toBe(cart.id);
+		expect(res.body.cartProduct.cartId).not.toBe(cart.id);
 		expect(await contents()).toEqual(before);
 	});
 
@@ -215,17 +183,15 @@ suite('a store can only change what it owns', () => {
 		const { store, products } = await scenarios.storeWithProducts(prisma);
 		const cart = await prisma.cart.create({ data: { storeId: store.id } });
 
-		const res = await app.request('/carts/products', {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({
+		const res = await send('POST', '/carts/products', {
+			body: {
 				storeId: store.id,
 				productId: products[0].id,
 				quantity: 1,
 				cartId: cart.id
-			})
+			}
 		});
 
-		expect((await res.json()).cartProduct.cartId).toBe(cart.id);
+		expect(res.body.cartProduct.cartId).toBe(cart.id);
 	});
 });

@@ -4,46 +4,22 @@ import prisma from '../../config/prisma';
 import { OrderStatus } from '../../generated/prisma/client';
 import * as OrderData from '../data/orders';
 import { scenarios } from '../../test/factories';
-import {
-	authedRequest,
-	createFakeServices,
-	createTestApp,
-	signAccessToken
-} from '../../test/helpers';
+import { createTestApp } from '../../test/helpers';
 
 type Shop = Awaited<ReturnType<typeof scenarios.storeWithProducts>>;
 
-const suite = process.env.DATABASE_URL?.includes('_e2e')
-	? describe
-	: describe.skip;
+const { send } = createTestApp({ prisma });
 
-const services = createFakeServices();
-Object.assign(services.notifications, { queueNotification: async () => {} });
-
-const { app } = createTestApp({ prisma, services });
-
-const as = async (
-	user: { id: string; email: string | null },
-	path: string,
-	body?: unknown,
-	storeId?: string
+const order = (
+	shopper: { id: string },
+	body: { cartId: string; cardId?: string }
 ) =>
-	app.request(
-		authedRequest(
-			path,
-			await signAccessToken({
-				userId: user.id,
-				email: user.email,
-				...(storeId && { storeId })
-			}),
-			body ? { method: 'POST', body: JSON.stringify(body) } : {}
-		)
-	);
+	send('POST', '/users/current/orders', { as: { userId: shopper.id }, body });
 
 const productCount = (cartId: string) =>
 	prisma.cartProduct.count({ where: { cartId } });
 
-suite('ordering guards', () => {
+describe('ordering guards', () => {
 	let shop: Shop;
 	let draft: Shop['products'][number];
 
@@ -56,7 +32,7 @@ suite('ordering guards', () => {
 		const victim = await scenarios.shopperWithCards(prisma);
 		const { shopper, cart } = await scenarios.shopperWithCart(prisma);
 
-		const res = await as(shopper, '/users/current/orders', {
+		const res = await order(shopper, {
 			cartId: cart.id,
 			cardId: victim.card.id
 		});
@@ -70,15 +46,13 @@ suite('ordering guards', () => {
 		const { shopper, cart } = await scenarios.shopperWithCart(prisma);
 		await prisma.cartProduct.deleteMany({ where: { cartId: cart.id } });
 
-		const order = (cartId: string) =>
-			as(shopper, '/users/current/orders', { cartId });
-		const empty = await order(cart.id);
-		const missing = await order('no-such-cart');
+		const empty = await order(shopper, { cartId: cart.id });
+		const missing = await order(shopper, { cartId: 'no-such-cart' });
 
 		expect(empty.status).toBe(400);
-		expect(await empty.json()).toEqual({ message: 'Cart is empty' });
+		expect(empty.body).toEqual({ message: 'Cart is empty' });
 		expect(missing.status).toBe(404);
-		expect(await missing.json()).toEqual({ message: 'Cart not found' });
+		expect(missing.body).toEqual({ message: 'Cart not found' });
 	});
 
 	test('a product that stopped being active cannot be ordered', async () => {
@@ -88,7 +62,7 @@ suite('ordering guards', () => {
 			data: { status: 'Draft' }
 		});
 
-		const res = await as(shopper, '/users/current/orders', { cartId: cart.id });
+		const res = await order(shopper, { cartId: cart.id });
 
 		expect(res.status).toBe(404);
 		expect(await productCount(cart.id)).toBe(2);
@@ -100,7 +74,7 @@ suite('ordering guards', () => {
 			data: { cartId: cart.id, productId: shop.products[0].id, quantity: 1 }
 		});
 
-		const res = await as(shopper, '/users/current/orders', { cartId: cart.id });
+		const res = await order(shopper, { cartId: cart.id });
 
 		expect(res.status).toBe(403);
 	});
@@ -108,7 +82,10 @@ suite('ordering guards', () => {
 	test("drafts and other stores' products cannot be added to a cart", async () => {
 		const { shopper, store } = await scenarios.shopperWithCart(prisma);
 		const add = (storeId: string, productId: string) =>
-			as(shopper, '/carts/products', { storeId, productId, quantity: 1 });
+			send('POST', '/carts/products', {
+				as: { userId: shopper.id },
+				body: { storeId, productId, quantity: 1 }
+			});
 
 		expect((await add(shop.store.id, draft.id)).status).toBe(404);
 		expect((await add(store.id, shop.products[0].id)).status).toBe(403);
@@ -123,25 +100,23 @@ suite('ordering guards', () => {
 		} = await scenarios.shopperWithCart(prisma);
 		const path = `/products/${draft.id}`;
 
-		expect((await app.request(path)).status).toBe(404);
+		const status = async (url: string, options?: Parameters<typeof send>[2]) =>
+			(await send('GET', url, options)).status;
+
+		expect(await status(path)).toBe(404);
 		expect(
-			(
-				await app.request(path, {
-					headers: { 'x-market-store-id': shop.store.id }
-				})
-			).status
+			await status(path, { headers: { 'x-market-store-id': shop.store.id } })
 		).toBe(404);
-		expect((await as(shopper, path)).status).toBe(404);
-		expect((await as(rival, path, undefined, rivalStore.id)).status).toBe(404);
+		expect(await status(path, { as: { userId: shopper.id } })).toBe(404);
 		expect(
-			(
-				await as(
-					shop.merchant,
-					`/stores/current/products/${draft.id}`,
-					undefined,
-					shop.store.id
-				)
-			).status
+			await status(path, {
+				as: { userId: rival.id, storeId: rivalStore.id }
+			})
+		).toBe(404);
+		expect(
+			await status(`/stores/current/products/${draft.id}`, {
+				as: { userId: shop.merchant.id, storeId: shop.store.id }
+			})
 		).toBe(200);
 	});
 
@@ -149,8 +124,9 @@ suite('ordering guards', () => {
 		const { orders } = await scenarios.storeWithOrders(prisma);
 		const { shopper } = await scenarios.shopperWithCart(prisma);
 
-		const res = await as(shopper, '/users/current/cards/authorize', {
-			orderId: orders.unpaid.id
+		const res = await send('POST', '/users/current/cards/authorize', {
+			as: { userId: shopper.id },
+			body: { orderId: orders.unpaid.id }
 		});
 
 		expect(res.status).toBe(403);
@@ -159,13 +135,15 @@ suite('ordering guards', () => {
 	test('a pickup confirmed during a cancellation does not undo it', async () => {
 		const { shopper, orders } = await scenarios.storeWithOrders(prisma);
 		const order = orders.readyForPickup;
-		let confirmation: Promise<Response> | undefined;
+		let confirmation: ReturnType<typeof send> | undefined;
 
 		await prisma.$transaction(async tx => {
 			await OrderData.updateOrderStatus(tx, order, OrderStatus.Cancelled);
 
-			confirmation = Promise.resolve(
-				as(shopper, `/users/current/orders/${order.id}/confirm-pickup`, {})
+			confirmation = send(
+				'POST',
+				`/users/current/orders/${order.id}/confirm-pickup`,
+				{ as: { userId: shopper.id } }
 			);
 
 			// Long enough for the request to block on the row held above.
