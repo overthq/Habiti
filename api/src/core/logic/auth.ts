@@ -608,3 +608,67 @@ export const generateCode = () => {
 export const getEmailCacheKey = (email: string) => {
 	return `email-${email}`;
 };
+
+// Revoked refresh tokens are kept this long so reuse detection can still trip.
+const SESSION_RETENTION_DAYS = 30;
+const PRUNE_BATCH_SIZE = 1_000;
+
+// Deletes in bounded batches so a long run never holds locks on hot tables.
+const deleteInBatches = async (
+	findIds: () => Promise<{ id: string }[]>,
+	deleteIds: (ids: string[]) => Promise<{ count: number }>
+) => {
+	let total = 0;
+
+	for (let i = 0; i < 100; i++) {
+		const ids = await findIds();
+		if (ids.length === 0) break;
+
+		const { count } = await deleteIds(ids.map(({ id }) => id));
+		total += count;
+
+		if (ids.length < PRUNE_BATCH_SIZE) break;
+	}
+
+	return total;
+};
+
+export const pruneSessions = async (c: Context<AppEnv>) => {
+	const { prisma } = c.var;
+	const before = new Date(
+		Date.now() - SESSION_RETENTION_DAYS * 24 * 60 * 60_000
+	);
+	const staleTokens = {
+		OR: [
+			{ expiresAt: { lt: before } },
+			{ revoked: true, updatedAt: { lt: before } }
+		]
+	};
+	const staleSessions = {
+		lastActiveAt: { lt: before },
+		refreshTokens: { none: {} }
+	};
+	const page = { take: PRUNE_BATCH_SIZE, select: { id: true } };
+
+	const refreshTokens = await deleteInBatches(
+		() => prisma.refreshToken.findMany({ where: staleTokens, ...page }),
+		ids => prisma.refreshToken.deleteMany({ where: { id: { in: ids } } })
+	);
+	const adminRefreshTokens = await deleteInBatches(
+		() => prisma.adminRefreshToken.findMany({ where: staleTokens, ...page }),
+		ids => prisma.adminRefreshToken.deleteMany({ where: { id: { in: ids } } })
+	);
+	const sessions = await deleteInBatches(
+		() => prisma.session.findMany({ where: staleSessions, ...page }),
+		ids => prisma.session.deleteMany({ where: { id: { in: ids } } })
+	);
+	const adminSessions = await deleteInBatches(
+		() => prisma.adminSession.findMany({ where: staleSessions, ...page }),
+		ids => prisma.adminSession.deleteMany({ where: { id: { in: ids } } })
+	);
+
+	c.var.logger.info(
+		{ refreshTokens, adminRefreshTokens, sessions, adminSessions },
+		'sessions.pruned'
+	);
+};
