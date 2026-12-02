@@ -4,7 +4,9 @@ import * as Sentry from '@sentry/bun';
 import {
 	OrderStatus,
 	PayoutStatus,
-	PushTokenType
+	PushTokenType,
+	RefundReason,
+	type Refund
 } from '../../generated/prisma/client';
 import { env } from '../../config/env';
 
@@ -12,6 +14,7 @@ import * as CardData from '../data/cards';
 import * as OrderData from '../data/orders';
 import * as TransactionData from '../data/transactions';
 import * as PushTokenData from '../data/pushTokens';
+import * as RefundData from '../data/refunds';
 import {
 	claimRetryableWebhookEvents,
 	deriveExternalId,
@@ -28,6 +31,7 @@ import * as Paystack from '../../lib/paystack';
 
 import {
 	ChargeEventSchema,
+	RefundEventSchema,
 	TransferFailurePayload,
 	TransferReversedPayload,
 	TransferSuccessPayload,
@@ -80,61 +84,126 @@ export const transitionOrderToPending = async (
 	charge: ChargeEvent,
 	webhookEventId?: string | null
 ) => {
-	const unpaid = await OrderData.getOrderById(c.var.prisma, orderId, false);
+	const context = {
+		orderId,
+		amount: charge.amount,
+		currency: charge.currency,
+		reference: charge.reference
+	};
 
-	if (!unpaid) {
-		c.var.logger.warn({ orderId }, 'order_not_found_for_charge');
+	// The ledger is in naira, so a payment in another currency needs a person.
+	if (charge.currency && charge.currency !== 'NGN') {
+		c.var.logger.error(context, 'payment.unexpected_currency');
+		Sentry.captureMessage('Paystack charge in an unexpected currency', {
+			level: 'error',
+			tags: { feature: 'payments' },
+			extra: context
+		});
 		return;
 	}
 
-	const expectedAmount =
-		unpaid.total + unpaid.transactionFee + unpaid.serviceFee;
-
-	if (
-		charge.amount !== expectedAmount ||
-		(charge.currency && charge.currency !== 'NGN')
-	) {
-		// Leave the order unpaid. Reconcile from this log and the stored webhook.
-		c.var.logger.error(
-			{
-				orderId,
-				expectedAmount,
-				amount: charge.amount,
-				currency: charge.currency,
-				reference: charge.reference
-			},
-			'payment.charge_amount_mismatch'
-		);
-		return;
-	}
-
-	const order = await runSerializable(c.var.prisma, async tx => {
+	const result = await runSerializable(c.var.prisma, async tx => {
 		const order = await OrderData.getOrderById(tx, orderId, false);
 
-		if (!order || order.status === OrderStatus.Cancelled) return order;
+		if (!order) return null;
 
-		if (order.status === OrderStatus.PaymentPending) {
-			await tx.order.update({
-				where: { id: order.id },
-				data: { status: OrderStatus.Pending }
-			});
+		const { paymentReference } = await tx.order.findUniqueOrThrow({
+			where: { id: order.id },
+			select: { paymentReference: true }
+		});
+
+		const reason =
+			order.status === OrderStatus.Cancelled
+				? RefundReason.OrderCancelled
+				: charge.amount !==
+					  order.total + order.transactionFee + order.serviceFee
+					? RefundReason.AmountMismatch
+					: paymentReference && paymentReference !== charge.reference
+						? RefundReason.DuplicatePayment
+						: null;
+
+		if (reason) {
+			const refund =
+				charge.reference && charge.amount
+					? await RefundData.recordUnappliedPayment(tx, {
+							orderId: order.id,
+							userId: order.userId,
+							reference: charge.reference,
+							amount: charge.amount,
+							reason,
+							webhookEventId
+						})
+					: null;
+
+			return { order, reason, refund };
 		}
 
 		// Recorded for any paid order, not just one that was PaymentPending:
 		// replaying a charge is how an order that advanced without its payment
 		// gets repaired.
-		await OrderData.recordOrderPayment(tx, order, webhookEventId);
+		const payment = await OrderData.recordOrderPayment(
+			tx,
+			order,
+			webhookEventId
+		);
 
-		return order;
+		if (order.status === OrderStatus.PaymentPending || payment) {
+			await tx.order.update({
+				where: { id: order.id },
+				data: {
+					...(order.status === OrderStatus.PaymentPending && {
+						status: OrderStatus.Pending
+					}),
+					...(payment &&
+						charge.reference && { paymentReference: charge.reference })
+				}
+			});
+		}
+
+		return { order, reason: null, refund: null };
 	});
 
-	if (!order) return;
+	if (!result) {
+		c.var.logger.warn({ orderId }, 'order_not_found_for_charge');
+		return;
+	}
 
-	if (order.status === OrderStatus.Cancelled) {
-		c.var.logger.error(
-			{ orderId: order.id, reference: charge.reference },
-			'payment.charge_for_cancelled_order'
-		);
+	const { order, reason, refund } = result;
+
+	if (reason) {
+		c.var.logger.warn({ ...context, reason }, 'payment.unapplied');
+
+		if (!refund) {
+			if (!charge.reference || !charge.amount) {
+				Sentry.captureMessage('Paystack charge could not be refunded', {
+					level: 'error',
+					tags: { feature: 'payments' },
+					extra: { ...context, reason }
+				});
+			}
+			return;
+		}
+
+		await requestRefund(c, refund);
+
+		const tokens = await c.var.prisma.userPushToken.findMany({
+			where: { userId: order.userId, type: PushTokenType.Shopper },
+			select: { token: true }
+		});
+
+		if (tokens.length > 0) {
+			c.var.services.notifications.queueNotification({
+				type: NotificationType.PaymentRefunded,
+				data: {
+					orderId: order.id,
+					storeName: order.store.name,
+					amount: Number(refund.amount),
+					reason
+				},
+				recipientTokens: tokens.map(({ token }) => token)
+			});
+		}
+
 		return;
 	}
 
@@ -171,7 +240,10 @@ enum PaystackWebhookEvent {
 	TransferFailed = 'transfer.failed',
 	TransferReversed = 'transfer.reversed',
 	// A shopper's checkout transfer, not a merchant payout.
-	BankTransferRejected = 'bank.transfer.rejected'
+	BankTransferRejected = 'bank.transfer.rejected',
+	RefundProcessed = 'refund.processed',
+	RefundFailed = 'refund.failed',
+	RefundNeedsAttention = 'refund.needs-attention'
 }
 
 const PAYSTACK_SUPPORTED_WEBHOOK_EVENTS = [
@@ -179,7 +251,10 @@ const PAYSTACK_SUPPORTED_WEBHOOK_EVENTS = [
 	PaystackWebhookEvent.TransferSuccess,
 	PaystackWebhookEvent.TransferFailed,
 	PaystackWebhookEvent.TransferReversed,
-	PaystackWebhookEvent.BankTransferRejected
+	PaystackWebhookEvent.BankTransferRejected,
+	PaystackWebhookEvent.RefundProcessed,
+	PaystackWebhookEvent.RefundFailed,
+	PaystackWebhookEvent.RefundNeedsAttention
 ];
 
 export const handlePaystackWebhookEvent = async (
@@ -216,6 +291,8 @@ export const handlePaystackWebhookEvent = async (
 				await handleTransferReversed(c, data, webhookEventId);
 			} else if (event === PaystackWebhookEvent.BankTransferRejected) {
 				await handleTransferRejection(c, ChargeEventSchema.parse(data));
+			} else {
+				await handleRefundEvent(c, event as PaystackWebhookEvent, data);
 			}
 		},
 		{ event }
@@ -546,6 +623,62 @@ export const processPaystackWebhookEvent = async (
 
 		return { ok: false, error };
 	}
+};
+
+// A refund Paystack could not take stays Pending for `retryRefundRequests`.
+const requestRefund = async (c: Context<AppEnv>, refund: Refund) => {
+	try {
+		await Paystack.createRefund({
+			transaction: refund.transactionReference,
+			amount: Number(refund.amount)
+		});
+		await RefundData.markRefundRequested(c.var.prisma, refund.id);
+	} catch (error) {
+		c.var.logger.error(
+			{ err: error, refundId: refund.id },
+			'refund.request_failed'
+		);
+	}
+};
+
+export const retryRefundRequests = async (c: Context<AppEnv>) => {
+	const refunds = await RefundData.getUnrequestedRefunds(
+		c.var.prisma,
+		new Date(Date.now() - 2 * 60_000)
+	);
+
+	for (const refund of refunds) {
+		await requestRefund(c, refund);
+	}
+};
+
+const handleRefundEvent = async (
+	c: Context<AppEnv>,
+	event: PaystackWebhookEvent,
+	data: unknown
+) => {
+	const { transaction_reference: reference } = RefundEventSchema.parse(data);
+	const refund = await RefundData.getRefundByReference(c.var.prisma, reference);
+
+	if (!refund) {
+		c.var.logger.warn({ event, reference }, 'refund.unknown');
+		return;
+	}
+
+	if (event === PaystackWebhookEvent.RefundProcessed) {
+		await runSerializable(c.var.prisma, tx =>
+			RefundData.markRefundProcessed(tx, refund)
+		);
+		return;
+	}
+
+	await RefundData.markRefundFailed(c.var.prisma, refund.id, event);
+
+	Sentry.captureMessage(`Paystack refund ${event}`, {
+		level: 'error',
+		tags: { feature: 'refunds' },
+		extra: { refundId: refund.id, orderId: refund.orderId, reference }
+	});
 };
 
 export const retryPaystackWebhookEvents = async (

@@ -94,6 +94,8 @@ export const recordOrderPayment = async (
 			webhookEventId
 		});
 	}
+
+	return payment;
 };
 
 // Changes an order's status and moves the store's money to match, in the

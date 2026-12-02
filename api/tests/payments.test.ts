@@ -13,11 +13,16 @@ import { createHash, createHmac, randomInt, randomUUID } from 'crypto';
 import { env } from '../src/config/env';
 import prisma from '../src/config/prisma';
 import * as CardData from '../src/core/data/cards';
+import { getCustomerCredit } from '../src/core/data/ledger';
 import {
 	claimRetryableWebhookEvents,
 	PAYSTACK_WEBHOOK_PROVIDER
 } from '../src/core/data/webhookEvents';
-import { retryPaystackWebhookEvents } from '../src/core/logic/payments';
+import {
+	retryPaystackWebhookEvents,
+	retryRefundRequests
+} from '../src/core/logic/payments';
+import * as Paystack from '../src/lib/paystack';
 import { NotificationType } from '../src/core/notifications';
 import { rootLogger } from '../src/services/logger';
 import { scenarios } from '../src/test/factories';
@@ -28,6 +33,8 @@ const { queueNotification } = services.notifications;
 
 const storeCard = spyOn(CardData, 'storeCard');
 const captureException = spyOn(Sentry, 'captureException');
+const captureMessage = spyOn(Sentry, 'captureMessage');
+const createRefund = spyOn(Paystack, 'createRefund');
 
 afterEach(() => {
 	mock.clearAllMocks();
@@ -105,9 +112,18 @@ describe('paying for an order', () => {
 	const moves = () =>
 		prisma.ledgerTransaction.count({ where: { orderId: order.id } });
 
+	const refunds = () =>
+		prisma.refund.findMany({
+			where: { orderId: order.id },
+			select: { reason: true, status: true, amount: true },
+			orderBy: { createdAt: 'asc' }
+		});
+
 	test('a charge for the total and fees pays it, once', async () => {
-		await deliver('charge.success', charge());
-		await deliver('charge.success', charge());
+		const paid = charge();
+
+		await deliver('charge.success', paid);
+		await deliver('charge.success', paid);
 
 		expect(await status()).toBe('Pending');
 		expect(await moves()).toBe(2);
@@ -126,28 +142,178 @@ describe('paying for an order', () => {
 		]);
 	});
 
-	test.each([{ amount: 800_000 }, { currency: 'USD' }])(
-		'a charge with %o leaves it unpaid',
-		async overrides => {
-			await deliver('charge.success', charge(overrides));
+	test('a charge for the wrong amount leaves it unpaid and is refunded', async () => {
+		await deliver('charge.success', charge({ amount: 800_000 }));
 
-			expect(await status()).toBe('PaymentPending');
-			expect(await moves()).toBe(0);
-			expect(queueNotification).not.toHaveBeenCalled();
-		}
-	);
+		expect(await status()).toBe('PaymentPending');
+		expect(await refunds()).toEqual([
+			{ reason: 'AmountMismatch', status: 'Requested', amount: 800_000n }
+		]);
+		expect(queueNotification.mock.calls).toEqual([
+			[
+				{
+					type: NotificationType.PaymentRefunded,
+					data: {
+						orderId: order.id,
+						storeName: expect.any(String),
+						amount: 800_000,
+						reason: 'AmountMismatch'
+					},
+					recipientTokens: [`shopper-${shopper.id}`]
+				}
+			]
+		]);
+	});
 
-	test('a charge for a cancelled order is not recorded', async () => {
-		await prisma.order.update({
-			where: { id: order.id },
-			data: { status: 'Cancelled' }
+	test('a charge in another currency leaves it unpaid and is reported', async () => {
+		await deliver('charge.success', charge({ currency: 'USD' }));
+
+		expect(await status()).toBe('PaymentPending');
+		expect(await moves()).toBe(0);
+		expect(await refunds()).toEqual([]);
+		expect(captureMessage).toHaveBeenCalledWith(
+			'Paystack charge in an unexpected currency',
+			expect.objectContaining({ tags: { feature: 'payments' } })
+		);
+	});
+
+	test('a second payment for a paid order is refunded', async () => {
+		const first = charge();
+		const second = charge();
+
+		await deliver('charge.success', first);
+		await deliver('charge.success', second);
+		await deliver('charge.success', first);
+
+		expect(await status()).toBe('Pending');
+		expect(await moves()).toBe(3);
+		expect(await refunds()).toEqual([
+			{
+				reason: 'DuplicatePayment',
+				status: 'Requested',
+				amount: BigInt(second.amount)
+			}
+		]);
+		expect(createRefund.mock.calls).toEqual([
+			[{ transaction: second.reference, amount: second.amount }]
+		]);
+	});
+
+	test('a wrong amount for a paid order is refunded', async () => {
+		await deliver('charge.success', charge());
+		await deliver('charge.success', charge({ amount: 100 }));
+
+		expect(await status()).toBe('Pending');
+		expect(await refunds()).toEqual([
+			{ reason: 'AmountMismatch', status: 'Requested', amount: 100n }
+		]);
+	});
+
+	describe('a charge for a cancelled order', () => {
+		beforeEach(async () => {
+			await prisma.order.update({
+				where: { id: order.id },
+				data: { status: 'Cancelled' }
+			});
 		});
 
-		await deliver('charge.success', charge());
+		const refund = (reference: string) =>
+			prisma.refund.findUniqueOrThrow({
+				where: { transactionReference: reference }
+			});
+		const owed = () => getCustomerCredit(prisma, shopper.id);
 
-		expect(await status()).toBe('Cancelled');
-		expect(await moves()).toBe(0);
-		expect(queueNotification).not.toHaveBeenCalled();
+		test('is refunded in full, once, and the shopper is told', async () => {
+			const paid = charge();
+
+			await deliver('charge.success', paid);
+			await deliver('charge.success', paid);
+
+			expect(await status()).toBe('Cancelled');
+			expect(await refund(paid.reference)).toMatchObject({
+				reason: 'OrderCancelled',
+				status: 'Requested',
+				amount: BigInt(paid.amount)
+			});
+			expect(createRefund.mock.calls).toEqual([
+				[{ transaction: paid.reference, amount: paid.amount }]
+			]);
+			expect(await owed()).toBe(BigInt(paid.amount));
+			expect(queueNotification.mock.calls).toEqual([
+				[
+					{
+						type: NotificationType.PaymentRefunded,
+						data: {
+							orderId: order.id,
+							storeName: expect.any(String),
+							amount: paid.amount,
+							reason: 'OrderCancelled'
+						},
+						recipientTokens: [`shopper-${shopper.id}`]
+					}
+				]
+			]);
+		});
+
+		test('is no longer owed once Paystack has refunded it', async () => {
+			const paid = charge();
+
+			await deliver('charge.success', paid);
+			await deliver('refund.processed', {
+				status: 'processed',
+				transaction_reference: paid.reference
+			});
+
+			const { id, status } = await refund(paid.reference);
+			expect(status).toBe('Processed');
+			expect(await owed()).toBe(0n);
+			expect(
+				await prisma.ledgerTransaction.findMany({
+					where: { refundId: id },
+					select: { reason: true },
+					orderBy: { sequence: 'asc' }
+				})
+			).toEqual([{ reason: 'OrderPaid' }, { reason: 'RefundIssued' }]);
+		});
+
+		test('stays owed and is reported when Paystack cannot refund it', async () => {
+			const paid = charge();
+
+			await deliver('charge.success', paid);
+			await deliver('refund.needs-attention', {
+				status: 'needs-attention',
+				transaction_reference: paid.reference
+			});
+
+			expect(await refund(paid.reference)).toMatchObject({
+				status: 'Failed',
+				failureReason: 'refund.needs-attention'
+			});
+			expect(await owed()).toBe(BigInt(paid.amount));
+			expect(captureMessage).toHaveBeenCalledWith(
+				'Paystack refund refund.needs-attention',
+				expect.objectContaining({ tags: { feature: 'refunds' } })
+			);
+		});
+
+		test('is asked for again when Paystack does not take the request', async () => {
+			const paid = charge();
+			createRefund.mockRejectedValueOnce(new Error('Paystack unavailable'));
+
+			await deliver('charge.success', paid);
+			expect((await refund(paid.reference)).status).toBe('Pending');
+
+			await prisma.refund.update({
+				where: { transactionReference: paid.reference },
+				data: { createdAt: new Date(Date.now() - 3 * 60_000) }
+			});
+			await retryRefundRequests({
+				var: { prisma, services, logger: rootLogger }
+			} as never);
+
+			expect((await refund(paid.reference)).status).toBe('Requested');
+			expect(createRefund).toHaveBeenCalledTimes(2);
+		});
 	});
 
 	test('a charge for an order that advanced without one is recorded quietly', async () => {

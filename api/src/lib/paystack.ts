@@ -216,6 +216,18 @@ export const verifyTransaction = async (reference: string) => {
 	});
 };
 
+export interface CreateRefundOptions {
+	transaction: string;
+	amount: number;
+}
+
+export const createRefund = async (options: CreateRefundOptions) => {
+	return withLogging('createRefund', options, async () => {
+		const response = await client.post('/refund', options);
+		return response.data;
+	});
+};
+
 export interface VerifyTransferResponse {
 	status: boolean;
 	message: string;
