@@ -28,6 +28,7 @@ async function expirePendingPayments() {
 		where: { status: OrderStatus.PaymentPending, createdAt: { lt: cutoff } },
 		include: {
 			products: true,
+			store: { select: { name: true } },
 			user: {
 				include: { pushTokens: { where: { type: PushTokenType.Shopper } } }
 			}
@@ -58,7 +59,7 @@ async function expirePendingPayments() {
 		if (order.user.pushTokens.length > 0) {
 			await getServices().notifications.queueNotification({
 				type: NotificationType.OrderCancelled,
-				data: { orderId: order.id },
+				data: { orderId: order.id, storeName: order.store.name },
 				recipientTokens: order.user.pushTokens.map(token => token.token)
 			});
 		}
