@@ -47,7 +47,7 @@
 		"nodemailer": "^10.6.3",
 		"pg": "^8.23.1",
 		"pino": "^10.4.0",
-		"posthog-node": "^4.14.0",
+		"posthog-node": "^6.3.0",
 		"zod": "~3.24.0"
 	},
 	"devDependencies": {
