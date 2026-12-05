@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
 import { type ColumnDef } from '@tanstack/react-table';
+import { useMemo, useState } from 'react';
 import { BANKS } from '@habiti/common';
 
-import { DataTable } from '../ui/data-table';
+import { DataTable, type DataTableFeatures } from '../ui/data-table';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -253,7 +253,7 @@ const LinkBankAccountDialog = ({
 const StorePayoutAccounts = ({ storeId }: { storeId: string }) => {
 	const { data } = useStorePayoutAccountsQuery(storeId);
 
-	const columns = useMemo<ColumnDef<PayoutAccount>[]>(
+	const columns = useMemo<ColumnDef<DataTableFeatures, PayoutAccount>[]>(
 		() => [
 			{
 				header: 'Bank',

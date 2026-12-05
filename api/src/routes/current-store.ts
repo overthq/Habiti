@@ -15,7 +15,7 @@ import {
 } from '../utils/queries';
 import { ProductStatus } from '../generated/prisma/client';
 import { TransactionStatus, TransactionType } from '../generated/prisma/client';
-import { resolveAccountNumber } from '../core/payments';
+import { resolveAccountNumber } from '../lib/paystack';
 import * as StoreLogic from '../core/logic/stores';
 import * as ProductLogic from '../core/logic/products';
 import * as OrderLogic from '../core/logic/orders';
@@ -346,7 +346,7 @@ currentStore.put(
 		const category = await ProductLogic.updateStoreProductCategory(c, {
 			categoryId: c.req.param('id'),
 			name,
-			description
+			...(description !== undefined && { description })
 		});
 
 		return c.json({ category });

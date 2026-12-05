@@ -15,7 +15,7 @@ import { runSerializable } from '../utils/prisma';
  * negative ones at the platform's expense.
  *
  * Without the flag nothing is written. Replay unprocessed webhooks
- * (`replay-webhooks`) before writing off, so payments that really happened are
+ * (`bun run job replay-webhooks --force`) before writing off, so payments that really happened are
  * credited rather than absorbed.
  *
  * Run: cd api && bun run src/scripts/repair-store-balances.ts [--write-off]

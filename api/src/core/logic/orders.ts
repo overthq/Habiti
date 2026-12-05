@@ -2,11 +2,13 @@ import type { Context } from 'hono';
 
 import {
 	OrderStatus,
-	UserPushToken,
-	Cart,
-	CartProduct,
-	Product,
-	ProductStatus
+	ProductStatus,
+	PushTokenType,
+	type Card,
+	type Cart,
+	type CartProduct,
+	type Order,
+	type Product
 } from '../../generated/prisma/client';
 
 import * as CardLogic from './cards';
@@ -15,296 +17,262 @@ import * as PaymentLogic from './payments';
 import * as OrderData from '../data/orders';
 import * as CartData from '../data/carts';
 import * as PushTokenData from '../data/pushTokens';
+import * as Shapes from '../data/shapes';
 
 import { calculatePaystackFee, calculateHabitiFee } from './carts';
-import { createOrderSchema, updateOrderSchema } from '../validations/rest';
+import type { CreateOrderBody } from '../validations/rest';
 import type { AppEnv } from '../../types/hono';
-import { InitializeTransactionResponse } from '../../lib/paystack';
-import { LogicError, LogicErrorCode } from './errors';
-import { OrderFilters } from '../../utils/queries';
+import { track } from '../analytics';
+import { LogicError } from './errors';
+import { assertStoreScope, requireUser } from './permissions';
+import {
+	orderFiltersToPrismaClause,
+	type OrderFilters
+} from '../../utils/queries';
 import { NotificationType } from '../notifications';
 import { runSerializable } from '../../utils/prisma';
 
-interface CreateOrderInput {
-	cartId: string;
-	cardId?: string | undefined;
-}
-
 export const createOrder = async (
 	c: Context<AppEnv>,
-	input: CreateOrderInput
-) =>
-	c.var.tracer.startSpan('order.create', async () => createOrderImpl(c, input));
-
-const createOrderImpl = async (c: Context<AppEnv>, input: CreateOrderInput) => {
-	const { data: validatedInput, success } = createOrderSchema.safeParse(input);
-
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
-
-	if (!success) {
-		throw new LogicError(LogicErrorCode.ValidationFailed);
-	}
-
-	const { cartId, cardId } = validatedInput;
-
-	const cart = await CartData.getCartById(c.var.prisma, cartId);
+	input: CreateOrderBody
+) => {
+	const auth = requireUser(c);
+	const cart = await CartData.getCartById(c.var.prisma, input.cartId);
 
 	if (!cart) {
-		throw new LogicError(LogicErrorCode.CartNotFound);
+		throw new LogicError('CartNotFound');
 	}
 
-	validateCart(cart, c.var.auth.id);
+	validateCart(cart, auth.id);
 
-	const card = cardId
+	const card = input.cardId
 		? await c.var.prisma.card.findUnique({
-				where: { id: cardId, userId: c.var.auth.id },
+				where: { id: input.cardId, userId: auth.id },
 				omit: { authorizationCode: false }
 			})
 		: null;
 
-	if (cardId && !card) {
-		throw new LogicError(LogicErrorCode.CardNotFound);
+	if (input.cardId && !card) {
+		throw new LogicError('CardNotFound');
 	}
 
-	const { orderData, total } = OrderData.getOrderData(cart.products);
+	const { storeId, products, total } = cart;
 	const transactionFee = calculatePaystackFee(total);
 	const serviceFee = calculateHabitiFee();
-	const userId = c.var.auth.id;
-	const storeId = cart.storeId;
 
 	// All orders start as PaymentPending. Revenue is only tracked
 	// once payment is confirmed and the order transitions to Pending.
-	const { order, updatedProducts } = await c.var.prisma.$transaction(
-		async prisma => {
-			const store = await OrderData.incrementStoreOrderCount(prisma, {
-				storeId
-			});
+	const { order, stock } = await c.var.prisma.$transaction(async tx => {
+		const store = await tx.store.update({
+			where: { id: storeId },
+			data: { orderCount: { increment: 1 } },
+			select: { orderCount: true }
+		});
 
-			const newOrder = await OrderData.createOrderWithProducts(prisma, {
-				userId,
+		const order = await tx.order.create({
+			data: {
+				userId: auth.id,
 				storeId,
 				serialNumber: store.orderCount,
-				orderData,
+				status: OrderStatus.PaymentPending,
 				total,
 				transactionFee,
 				serviceFee,
-				status: OrderStatus.PaymentPending
-			});
+				products: {
+					createMany: {
+						data: products.map(({ productId, product, quantity }) => ({
+							productId,
+							unitPrice: product.unitPrice,
+							quantity
+						}))
+					}
+				}
+			},
+			select: Shapes.order
+		});
 
-			await CartData.deleteCartById(prisma, cart.id);
+		await tx.cart.delete({ where: { id: cart.id } });
 
-			const updated = await OrderData.decrementProductQuantities(prisma, {
-				products: cart.products.map(p => ({
-					productId: p.productId,
-					quantity: p.quantity
-				}))
-			});
+		const stock = await OrderData.decrementProductQuantities(tx, { products });
 
-			return { order: newOrder, updatedProducts: updated };
-		}
-	);
-
-	// Notify merchants about products that just crossed the low stock threshold
-	const LOW_STOCK_THRESHOLD = 5;
-	const cartQuantities = new Map(
-		cart.products.map(p => [p.productId, p.quantity])
-	);
-	const lowStockProducts = updatedProducts.filter(p => {
-		const orderedQty = cartQuantities.get(p.id) ?? 0;
-		return (
-			p.quantity < LOW_STOCK_THRESHOLD &&
-			p.quantity + orderedQty >= LOW_STOCK_THRESHOLD
-		);
+		return { order, stock };
 	});
 
-	if (lowStockProducts.length > 0) {
-		const pushTokens = await PushTokenData.getStorePushTokens(
-			c.var.prisma,
-			storeId
-		);
+	await notifyLowStock(c, storeId, products, stock);
 
-		if (pushTokens.length > 0) {
-			for (const product of lowStockProducts) {
-				c.var.services.notifications.queueNotification({
-					type: NotificationType.LowStock,
-					data: {
-						productId: product.id,
-						productName: product.name,
-						quantity: product.quantity
-					},
-					recipientTokens: pushTokens
-				});
-			}
-		}
-	}
-
-	// Initiate payment after the order is persisted so the orderId
-	// can be passed as metadata for webhook identification.
-	let cardAuthorizationData: InitializeTransactionResponse['data'] | undefined =
-		undefined;
+	// Payment starts once the order exists, so its id can go in the metadata
+	// that webhooks identify it by.
+	let cardAuthorizationData;
 
 	if (card) {
-		try {
-			await PaymentLogic.chargeAuthorization(c, {
-				email: card.email,
-				amount: String(total + transactionFee + serviceFee),
-				authorizationCode: card.authorizationCode,
-				metadata: { orderId: order.id }
-			});
-		} catch (error) {
-			c.var.logger.error(
-				{ err: error, orderId: order.id },
-				'order.charge_authorization_failed'
-			);
-
-			throw new LogicError(LogicErrorCode.PaymentFailed);
-		}
+		await chargeCard(c, card, order);
 	} else {
 		cardAuthorizationData = await CardLogic.authorizeCard(c, {
 			orderId: order.id
 		});
 	}
 
-	c.var.services.analytics.track({
-		event: 'order_created',
-		distinctId: userId,
-		properties: {
-			orderId: order.id,
-			amount: order.total,
-			productCount: cart.products.length,
-			productIds: cart.products.map(p => p.productId)
-		},
-		groups: { store: storeId }
+	track(c, 'order_created', storeId, {
+		orderId: order.id,
+		amount: total,
+		productCount: products.length,
+		productIds: products.map(p => p.productId)
 	});
 
-	return {
-		order,
-		...(cardAuthorizationData ? { cardAuthorizationData } : {})
-	};
+	return { order, cardAuthorizationData };
+};
+
+const LOW_STOCK_THRESHOLD = 5;
+
+const notifyLowStock = async (
+	c: Context<AppEnv>,
+	storeId: string,
+	ordered: { productId: string; quantity: number }[],
+	stock: Product[]
+) => {
+	const orderedQuantities = new Map(
+		ordered.map(p => [p.productId, p.quantity])
+	);
+
+	const justRanLow = stock.filter(({ id, quantity }) => {
+		const before = quantity + (orderedQuantities.get(id) ?? 0);
+		return quantity < LOW_STOCK_THRESHOLD && before >= LOW_STOCK_THRESHOLD;
+	});
+
+	if (justRanLow.length === 0) return;
+
+	const recipientTokens = await PushTokenData.getStorePushTokens(
+		c.var.prisma,
+		storeId
+	);
+
+	if (recipientTokens.length === 0) return;
+
+	for (const product of justRanLow) {
+		c.var.services.notifications.queueNotification({
+			type: NotificationType.LowStock,
+			data: {
+				productId: product.id,
+				productName: product.name,
+				quantity: product.quantity
+			},
+			recipientTokens
+		});
+	}
+};
+
+const chargeCard = async (
+	c: Context<AppEnv>,
+	card: Pick<Card, 'email' | 'authorizationCode'>,
+	order: Pick<Order, 'id' | 'total' | 'transactionFee' | 'serviceFee'>
+) => {
+	try {
+		await PaymentLogic.chargeAuthorization(c, {
+			email: card.email,
+			amount: String(order.total + order.transactionFee + order.serviceFee),
+			authorizationCode: card.authorizationCode,
+			metadata: { orderId: order.id }
+		});
+	} catch (error) {
+		c.var.logger.error(
+			{ err: error, orderId: order.id },
+			'order.charge_authorization_failed'
+		);
+
+		throw new LogicError('PaymentFailed');
+	}
 };
 
 const validateCart = (
 	cart: Cart & { products: (CartProduct & { product: Product })[] },
 	userId: string
 ) => {
-	if (!cart) {
-		throw new LogicError(LogicErrorCode.CartNotFound);
-	}
-
 	if (cart.products.length === 0) {
-		throw new Error(LogicErrorCode.CartEmpty);
+		throw new LogicError('CartEmpty');
 	}
 
 	if (cart.userId !== null && cart.userId !== userId) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	for (const { product, quantity } of cart.products) {
 		if (product.status !== ProductStatus.Active) {
-			throw new LogicError(LogicErrorCode.ProductNotFound);
+			throw new LogicError('ProductNotFound');
 		}
 
 		if (product.storeId !== cart.storeId) {
-			throw new LogicError(LogicErrorCode.ProductStoreMismatch);
+			throw new LogicError('ProductStoreMismatch');
 		}
 
 		if (product.quantity < quantity) {
-			throw new LogicError(LogicErrorCode.InsufficientStock);
+			throw new LogicError('InsufficientStock');
 		}
 	}
 };
 
-export interface UpdateOrderStatusInput {
+interface UpdateOrderStatusInput {
 	orderId: string;
 	status: OrderStatus;
 }
 
 export const updateOrderStatus = async (
 	c: Context<AppEnv>,
-	input: UpdateOrderStatusInput
-) =>
-	c.var.tracer.startSpan(
-		'order.updateStatus',
-		async () => updateOrderStatusImpl(c, input),
-		{ status: input.status }
-	);
-
-const updateOrderStatusImpl = async (
-	c: Context<AppEnv>,
-	input: UpdateOrderStatusInput
+	{ orderId, status }: UpdateOrderStatusInput
 ) => {
-	const { data: validatedInput, success } = updateOrderSchema.safeParse(input);
+	const order = await runSerializable(c.var.prisma, async tx => {
+		const current = await tx.order.findUnique({
+			where: { id: orderId },
+			include: { products: true }
+		});
 
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
-
-	if (!success) {
-		throw new LogicError(LogicErrorCode.ValidationFailed);
-	}
-
-	const { orderId, status } = validatedInput;
-
-	const updatedOrder = await runSerializable(c.var.prisma, async tx => {
-		const currentOrder = await OrderData.getOrderByIdWithProducts(tx, orderId);
-
-		if (!currentOrder) {
-			throw new LogicError(LogicErrorCode.OrderNotFound);
+		if (!current) {
+			throw new LogicError('OrderNotFound');
 		}
 
-		validateStatusTransition(currentOrder.status, status);
+		assertStoreScope(c, current.storeId);
+
+		// Only a confirmed charge moves the money, so a store cannot declare an
+		// order paid itself.
+		if (
+			current.status === OrderStatus.PaymentPending &&
+			status === OrderStatus.Pending &&
+			!c.var.isAdmin
+		) {
+			throw new LogicError('OrderInvalidStatusTransition');
+		}
+
+		validateStatusTransition(current.status, status);
 
 		if (status === OrderStatus.Cancelled) {
 			await OrderData.restoreProductQuantities(tx, {
-				products: currentOrder.products.map(p => ({
-					productId: p.productId,
-					quantity: p.quantity
-				}))
+				products: current.products
 			});
 		}
 
-		return OrderData.updateOrderStatus(tx, currentOrder, status);
+		return OrderData.updateOrderStatus(tx, current, status);
 	});
 
-	updateOrderHooks(c, {
-		storeName: updatedOrder.store.name,
-		pushToken: updatedOrder.user.pushTokens[0] ?? undefined,
-		orderId: updatedOrder.id,
-		userId: c.var.auth.id,
-		storeId: updatedOrder.storeId,
-		amount: updatedOrder.total,
-		status
-	});
+	announceOrderStatus(c, order);
 
-	return OrderData.getOrderById(c.var.prisma, updatedOrder.id, c.var.isAdmin);
+	return OrderData.getOrderById(c.var.prisma, order.id, c.var.isAdmin);
 };
 
-const VALID_ORDER_STATUS_TRANSITIONS_MAP: Record<OrderStatus, OrderStatus[]> = {
+const VALID_ORDER_STATUS_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 	[OrderStatus.PaymentPending]: [OrderStatus.Pending, OrderStatus.Cancelled],
 	[OrderStatus.Pending]: [OrderStatus.ReadyForPickup, OrderStatus.Cancelled],
 	[OrderStatus.ReadyForPickup]: [OrderStatus.Completed, OrderStatus.Cancelled],
 	[OrderStatus.Completed]: [],
 	[OrderStatus.Cancelled]: []
-} as const;
+};
 
-const validateStatusTransition = (
-	currentStatus: OrderStatus,
-	newStatus: OrderStatus
-): void => {
-	const allowedTransitions =
-		VALID_ORDER_STATUS_TRANSITIONS_MAP[currentStatus] || [];
-
-	if (!allowedTransitions.includes(newStatus)) {
-		throw new LogicError(LogicErrorCode.OrderInvalidStatusTransition);
+const validateStatusTransition = (from: OrderStatus, to: OrderStatus) => {
+	if (!VALID_ORDER_STATUS_TRANSITIONS[from].includes(to)) {
+		throw new LogicError('OrderInvalidStatusTransition');
 	}
 };
 
 export const getOrderById = async (c: Context<AppEnv>, orderId: string) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
 	const order = await OrderData.getOrderById(
 		c.var.prisma,
@@ -313,113 +281,171 @@ export const getOrderById = async (c: Context<AppEnv>, orderId: string) => {
 	);
 
 	if (!order) {
-		throw new LogicError(LogicErrorCode.OrderNotFound);
+		throw new LogicError('OrderNotFound');
 	}
 
-	const userOwnsOrder = order.userId === c.var.auth.id;
+	const userOwnsOrder = order.userId === auth.id;
 	const storeOwnsOrder = order.storeId === c.var.storeId;
 
 	if (!c.var.isAdmin && !userOwnsOrder && !storeOwnsOrder) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
-	c.var.services.analytics.track({
-		event: 'order_viewed',
-		distinctId: c.var.auth.id,
-		properties: {
-			orderId: order.id
-		},
-		groups: { store: order.storeId }
-	});
+	track(c, 'order_viewed', order.storeId, { orderId: order.id });
 
 	return order;
 };
 
 export const confirmPickup = async (c: Context<AppEnv>, orderId: string) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
-	const currentOrder = await OrderData.getOrderByIdWithStore(
-		c.var.prisma,
-		orderId
-	);
+	const order = await runSerializable(c.var.prisma, async tx => {
+		const current = await tx.order.findUnique({ where: { id: orderId } });
 
-	if (!currentOrder) {
-		throw new LogicError(LogicErrorCode.OrderNotFound);
-	}
+		if (!current) {
+			throw new LogicError('OrderNotFound');
+		}
 
-	if (currentOrder.userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
-	}
+		if (current.userId !== auth.id) {
+			throw new LogicError('Forbidden');
+		}
 
-	validateStatusTransition(currentOrder.status, OrderStatus.Completed);
+		validateStatusTransition(current.status, OrderStatus.Completed);
 
-	const updatedOrder = await runSerializable(c.var.prisma, tx =>
-		OrderData.updateOrderStatus(tx, currentOrder, OrderStatus.Completed)
-	);
-
-	updateOrderHooks(c, {
-		storeName: updatedOrder.store.name,
-		pushToken: updatedOrder.user.pushTokens[0] ?? undefined,
-		orderId: updatedOrder.id,
-		userId: c.var.auth.id,
-		storeId: currentOrder.storeId,
-		amount: updatedOrder.total,
-		status: OrderStatus.Completed
+		return OrderData.updateOrderStatus(tx, current, OrderStatus.Completed);
 	});
 
-	return OrderData.getOrderById(c.var.prisma, updatedOrder.id, c.var.isAdmin);
+	announceOrderStatus(c, order);
+
+	return OrderData.getOrderById(c.var.prisma, order.id, c.var.isAdmin);
 };
 
 export const getOrders = async (c: Context<AppEnv>, filters?: OrderFilters) => {
-	return OrderData.getOrders(c.var.prisma, filters);
+	const { where, orderBy } = orderFiltersToPrismaClause(filters);
+
+	return c.var.prisma.order.findMany({
+		where,
+		orderBy: orderBy ?? { createdAt: 'desc' },
+		select: {
+			...Shapes.order,
+			store: { select: Shapes.adminStore },
+			user: { select: Shapes.adminUser }
+		}
+	});
 };
 
-const NotificationTypeByOrderStatus = {
+const NOTIFICATION_BY_STATUS: Partial<Record<OrderStatus, NotificationType>> = {
 	[OrderStatus.ReadyForPickup]: NotificationType.ReadyForPickup,
 	[OrderStatus.Cancelled]: NotificationType.OrderCancelled,
 	[OrderStatus.Completed]: NotificationType.OrderCompleted
-} as const;
+};
 
-interface UpdateOrderHooksArgs {
-	storeName: string;
-	pushToken: UserPushToken | undefined;
-	orderId: string;
-	userId: string;
-	storeId: string;
-	amount: number;
-	status: OrderStatus;
-}
-
-export const updateOrderHooks = (
+const announceOrderStatus = (
 	c: Context<AppEnv>,
-	args: UpdateOrderHooksArgs
+	order: Awaited<ReturnType<typeof OrderData.updateOrderStatus>>
 ) => {
-	c.var.services.analytics.track({
-		event: 'order_status_updated',
-		distinctId: args.userId,
-		properties: {
-			orderId: args.orderId,
-			amount: args.amount,
-			status: args.status
-		},
-		groups: { store: args.storeId }
+	track(c, 'order_status_updated', order.storeId, {
+		orderId: order.id,
+		amount: order.total,
+		status: order.status
 	});
 
-	if (
-		args.pushToken &&
-		(args.status === OrderStatus.Completed ||
-			args.status === OrderStatus.Cancelled ||
-			args.status === OrderStatus.ReadyForPickup)
-	) {
+	const type = NOTIFICATION_BY_STATUS[order.status];
+	const pushToken = order.user.pushTokens[0];
+
+	if (type && pushToken) {
 		c.var.services.notifications.queueNotification({
-			type: NotificationTypeByOrderStatus[args.status],
-			data: {
-				orderId: args.orderId,
-				storeName: args.storeName
-			},
-			recipientTokens: [args.pushToken.token]
+			type,
+			data: { orderId: order.id, storeName: order.store.name },
+			recipientTokens: [pushToken.token]
 		});
 	}
+};
+
+// Paystack Checkout keeps a transfer open for about 30 minutes; 5 more cover a
+// transfer that lands at the end of it.
+const PAYMENT_WINDOW_MINUTES = 35;
+const PICKUP_CONFIRMATION_DAYS = 5;
+
+export const expirePendingPayments = async (c: Context<AppEnv>) => {
+	const cutoff = new Date(Date.now() - PAYMENT_WINDOW_MINUTES * 60_000);
+
+	const stale = await c.var.prisma.order.findMany({
+		where: { status: OrderStatus.PaymentPending, createdAt: { lt: cutoff } },
+		include: {
+			products: true,
+			store: { select: { name: true } },
+			user: {
+				include: { pushTokens: { where: { type: PushTokenType.Shopper } } }
+			}
+		}
+	});
+
+	let expired = 0;
+
+	for (const order of stale) {
+		// A charge may have paid the order since the query above. Re-check in
+		// the same transaction as the restock so it is never unwound.
+		const cancelled = await runSerializable(c.var.prisma, async tx => {
+			const current = await tx.order.findUnique({ where: { id: order.id } });
+
+			if (current?.status !== OrderStatus.PaymentPending) return false;
+
+			await OrderData.restoreProductQuantities(tx, {
+				products: order.products
+			});
+			await OrderData.updateOrderStatus(tx, current, OrderStatus.Cancelled);
+
+			return true;
+		});
+
+		if (!cancelled) continue;
+
+		expired++;
+
+		if (order.user.pushTokens.length > 0) {
+			await c.var.services.notifications.queueNotification({
+				type: NotificationType.OrderCancelled,
+				data: { orderId: order.id, storeName: order.store.name },
+				recipientTokens: order.user.pushTokens.map(({ token }) => token)
+			});
+		}
+	}
+
+	c.var.logger.info({ found: stale.length, expired }, 'orders.unpaid_expired');
+};
+
+export const completeStalePickups = async (c: Context<AppEnv>) => {
+	const cutoff = new Date(
+		Date.now() - PICKUP_CONFIRMATION_DAYS * 24 * 60 * 60_000
+	);
+
+	const stale = await c.var.prisma.order.findMany({
+		where: {
+			status: OrderStatus.ReadyForPickup,
+			readyForPickupAt: { lt: cutoff }
+		},
+		select: { id: true }
+	});
+
+	let completed = 0;
+
+	for (const { id } of stale) {
+		const done = await runSerializable(c.var.prisma, async tx => {
+			const current = await tx.order.findUnique({ where: { id } });
+
+			if (current?.status !== OrderStatus.ReadyForPickup) return false;
+
+			await OrderData.updateOrderStatus(tx, current, OrderStatus.Completed);
+
+			return true;
+		});
+
+		if (done) completed++;
+	}
+
+	c.var.logger.info(
+		{ found: stale.length, completed },
+		'orders.stale_pickups_completed'
+	);
 };

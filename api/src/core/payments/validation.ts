@@ -19,6 +19,10 @@ export const TransferReversedSchema = z.object({
 	reference: z.string()
 });
 
+export const RefundEventSchema = z.object({
+	transaction_reference: z.string()
+});
+
 export type TransferSuccessPayload = z.infer<typeof TransferSuccessSchema>;
 export type TransferFailurePayload = z.infer<typeof TransferFailureSchema>;
 export type TransferReversedPayload = z.infer<typeof TransferReversedSchema>;
@@ -44,7 +48,7 @@ export const ChargeEventSchema = z
 		currency: z.string().optional(),
 		reference: z.string().optional(),
 		gateway_response: z.string().nullish(),
-		metadata: z.unknown(),
+		metadata: z.unknown().optional(),
 		customer: z.object({ email: z.string() }).nullish(),
 		authorization: z.object({ card_type: z.string() }).passthrough().nullish()
 	})

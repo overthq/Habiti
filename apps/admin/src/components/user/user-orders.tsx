@@ -1,7 +1,7 @@
+import { type ColumnDef } from '@tanstack/react-table';
 import { useOrdersQuery } from '@/data/queries';
 import { type Order, type User } from '@habiti/data';
-import { DataTable } from '../ui/data-table';
-import { type ColumnDef } from '@tanstack/react-table';
+import { DataTable, type DataTableFeatures } from '../ui/data-table';
 import { formatNaira } from '@/utils/format';
 import OrderStatusPill from '../order-status-pill';
 
@@ -9,7 +9,7 @@ interface UserOrdersProps {
 	user: User;
 }
 
-const columns: ColumnDef<Order>[] = [
+const columns: ColumnDef<DataTableFeatures, Order>[] = [
 	{
 		header: 'Serial Number',
 		accessorKey: 'serialNumber'

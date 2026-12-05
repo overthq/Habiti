@@ -1,13 +1,13 @@
 import { type ColumnDef } from '@tanstack/react-table';
 import { Link } from '@tanstack/react-router';
 
-import { DataTable } from '../ui/data-table';
+import { DataTable, type DataTableFeatures } from '../ui/data-table';
 import { useStoreManagersQuery } from '@/data/queries';
 
 import { type StoreManagerWithUser } from '@habiti/data';
 import { Button } from '../ui/button';
 
-const columns: ColumnDef<StoreManagerWithUser>[] = [
+const columns: ColumnDef<DataTableFeatures, StoreManagerWithUser>[] = [
 	{
 		header: 'Name',
 		accessorKey: 'manager.name',

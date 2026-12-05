@@ -22,7 +22,7 @@ import {
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
-import { DataTable } from '@/components/ui/data-table';
+import { DataTable, type DataTableFeatures } from '@/components/ui/data-table';
 import { DataTableColumnHeader } from '@/components/data-table-column-header';
 import { BulkActionsToolbar } from '@/components/bulk-actions-toolbar';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -43,7 +43,7 @@ export const Route = createFileRoute('/_dashboard/products/')({
 	component: ProductsPage
 });
 
-const columns: ColumnDef<ListedProduct>[] = [
+const columns: ColumnDef<DataTableFeatures, ListedProduct>[] = [
 	{
 		id: 'select',
 		header: ({ table }) => (

@@ -1,19 +1,26 @@
 import type { Context } from 'hono';
 
 import type { AppEnv } from '../../types/hono';
+import { track } from '../analytics';
 import type { StripUndefined } from '../../utils/objects';
 
 import * as PushTokenData from '../data/pushTokens';
 import * as SessionData from '../data/sessions';
+import * as Shapes from '../data/shapes';
 import * as StoreData from '../data/stores';
 
 import { NotificationType } from '../notifications';
 
-import { OrderFilters, ProductFilters } from '../../utils/queries';
-import { assertStoreScope } from './permissions';
+import {
+	orderFiltersToPrismaClause,
+	productFiltersToPrismaClause,
+	type OrderFilters,
+	type ProductFilters
+} from '../../utils/queries';
+import { assertStoreScope, requireUser } from './permissions';
 
-import { LogicError, LogicErrorCode } from './errors';
-import { ProductStatus } from '../../generated/prisma/client';
+import { LogicError } from './errors';
+import { OrderStatus, ProductStatus } from '../../generated/prisma/client';
 
 interface CreateStoreInput {
 	name: string;
@@ -28,31 +35,24 @@ export const createStore = async (
 	c: Context<AppEnv>,
 	input: CreateStoreInput
 ) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const auth = requireUser(c);
 
 	const store = await StoreData.createStore(
 		c.var.prisma,
 		{
 			...(input as StripUndefined<CreateStoreInput>),
-			userId: c.var.auth.id
+			userId: auth.id
 		},
 		c.var.isAdmin
 	);
 
-	c.var.services.analytics.track({
-		event: 'store_created',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId: store.id,
-			storeName: store.name,
-			hasDescription: !!store.description,
-			hasWebsite: !!store.website,
-			hasSocialMedia: !!(store.twitter || store.instagram),
-			hasWhatsapp: !!store.whatsapp
-		},
-		groups: { store: store.id }
+	track(c, 'store_created', store.id, {
+		storeId: store.id,
+		storeName: store.name,
+		hasDescription: !!store.description,
+		hasWebsite: !!store.website,
+		hasSocialMedia: !!(store.twitter || store.instagram),
+		hasWhatsapp: !!store.whatsapp
 	});
 
 	return store;
@@ -72,7 +72,7 @@ export const adminCreateStore = async (
 	input: AdminCreateStoreInput
 ) => {
 	if (!c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	return StoreData.createStore(
@@ -99,7 +99,7 @@ export const updateStore = async (
 	c: Context<AppEnv>,
 	input: UpdateStoreInput
 ) => {
-	const { storeId, ...updateData } = input;
+	const { storeId, imageUrl, imagePublicId, ...fields } = input;
 
 	assertStoreScope(c, storeId);
 
@@ -109,70 +109,84 @@ export const updateStore = async (
 	);
 
 	if (!existingStore) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
-	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
+	const image =
+		imageUrl && imagePublicId
+			? { path: imageUrl, publicId: imagePublicId }
+			: null;
 
-	const store = await StoreData.updateStore(
-		c.var.prisma,
-		storeId,
-		updateData as StripUndefined<typeof updateData>,
-		c.var.isAdmin
-	);
-
-	c.var.services.analytics.track({
-		event: 'store_updated',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId: store.id,
-			storeName: store.name,
-			updatedFields: Object.keys(updateData)
+	const store = await c.var.prisma.store.update({
+		where: { id: storeId },
+		data: {
+			...(fields as StripUndefined<typeof fields>),
+			...(image && { image: { upsert: { create: image, update: image } } })
 		},
-		groups: { store: storeId }
+		select: c.var.isAdmin ? Shapes.adminStore : Shapes.store
+	});
+
+	track(c, 'store_updated', storeId, {
+		storeId: store.id,
+		storeName: store.name,
+		updatedFields: Object.keys(input).filter(key => key !== 'storeId')
 	});
 
 	return store;
 };
 
 export const getStoreById = async (c: Context<AppEnv>, storeId: string) => {
-	const storeWithCount = await StoreData.getStoreByIdWithProducts(
-		c.var.prisma,
-		storeId,
-		c.var.isAdmin,
-		c.var.isAdmin ? undefined : { status: ProductStatus.Active }
-	);
+	const storeWithCount = await c.var.prisma.store.findUnique({
+		where: { id: storeId },
+		select: {
+			...(c.var.isAdmin ? Shapes.adminStore : Shapes.store),
+			products: {
+				select: c.var.isAdmin ? Shapes.adminProduct : Shapes.product,
+				...productFiltersToPrismaClause(
+					c.var.isAdmin ? undefined : { status: ProductStatus.Active }
+				)
+			},
+			categories: { select: Shapes.category },
+			_count: {
+				select: { followers: { where: { follower: { isAnonymous: false } } } }
+			}
+		}
+	});
 
 	if (!storeWithCount) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
 	const { _count, ...rest } = storeWithCount;
 	const store = { ...rest, followerCount: _count.followers };
 
-	const storeViewerContext = c.var.auth?.id
-		? await StoreData.getStoreViewerContext(
-				c.var.prisma,
-				c.var.auth.id,
-				store.id
-			)
+	const viewerContext = c.var.auth
+		? await getStoreViewerContext(c, c.var.auth.id, storeId)
 		: null;
 
-	if (c.var.auth?.id) {
-		c.var.services.analytics.track({
-			event: 'store_viewed',
-			distinctId: c.var.auth.id,
-			properties: {
-				storeId: store.id,
-				storeName: store.name
-			},
-			groups: { store: storeId }
-		});
-	}
+	track(c, 'store_viewed', storeId, {
+		storeId: store.id,
+		storeName: store.name
+	});
 
-	return { store, viewerContext: storeViewerContext };
+	return { store, viewerContext };
+};
+
+const getStoreViewerContext = async (
+	c: Context<AppEnv>,
+	userId: string,
+	storeId: string
+) => {
+	const storeFollower = await c.var.prisma.storeFollower.findUnique({
+		where: { storeId_followerId: { storeId, followerId: userId } }
+	});
+
+	const cart = await c.var.prisma.cart.findUnique({
+		where: { userId_storeId: { storeId, userId } },
+		select: { ...Shapes.cart, products: { select: Shapes.cartProduct } }
+	});
+
+	return { isFollowing: !!storeFollower, cart };
 };
 
 interface DeleteStoreInput {
@@ -183,26 +197,21 @@ export const deleteStore = async (
 	c: Context<AppEnv>,
 	input: DeleteStoreInput
 ) => {
+	const auth = requireUser(c);
 	const { storeId } = input;
 
 	const store = await StoreData.getStoreByIdWithManagers(c.var.prisma, storeId);
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
-
-	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
-
-	const currentUserId = c.var.auth.id;
 
 	const isCurrentUserManager = store.managers.some(
-		m => m.managerId === currentUserId
+		m => m.managerId === auth.id
 	);
 
 	if (!isCurrentUserManager) {
-		throw new LogicError(LogicErrorCode.CannotManageStore);
+		throw new LogicError('CannotManageStore');
 	}
 
 	// A store that has handled money keeps its ledger; `unlisted` is the way to
@@ -213,19 +222,14 @@ export const deleteStore = async (
 	});
 
 	if (ledgerAccounts > 0) {
-		throw new LogicError(LogicErrorCode.HasLedgerHistory);
+		throw new LogicError('HasLedgerHistory');
 	}
 
-	await StoreData.deleteStore(c.var.prisma, storeId);
+	await c.var.prisma.store.delete({ where: { id: storeId } });
 
-	c.var.services.analytics.track({
-		event: 'store_deleted',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId: store.id,
-			storeName: store.name
-		},
-		groups: { store: storeId }
+	track(c, 'store_deleted', storeId, {
+		storeId: store.id,
+		storeName: store.name
 	});
 
 	return store;
@@ -233,13 +237,16 @@ export const deleteStore = async (
 
 export const adminDeleteStore = async (c: Context<AppEnv>, storeId: string) => {
 	if (!c.var.isAdmin) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
-	const store = await StoreData.getStoreById(c.var.prisma, storeId);
+	const store = await c.var.prisma.store.findUnique({
+		where: { id: storeId },
+		include: { image: true }
+	});
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
 	// Same Restrict-linked ledger accounts as `deleteStore`: being an admin does
@@ -249,20 +256,15 @@ export const adminDeleteStore = async (c: Context<AppEnv>, storeId: string) => {
 	});
 
 	if (ledgerAccounts > 0) {
-		throw new LogicError(LogicErrorCode.HasLedgerHistory);
+		throw new LogicError('HasLedgerHistory');
 	}
 
-	await StoreData.deleteStore(c.var.prisma, storeId);
+	await c.var.prisma.store.delete({ where: { id: storeId } });
 
-	c.var.services.analytics.track({
-		event: 'store_deleted',
-		distinctId: c.var.auth?.id ?? 'admin',
-		properties: {
-			storeId: store.id,
-			storeName: store.name,
-			adminInitiated: true
-		},
-		groups: { store: storeId }
+	track(c, 'store_deleted', storeId, {
+		storeId: store.id,
+		storeName: store.name,
+		adminInitiated: true
 	});
 
 	return store;
@@ -277,26 +279,21 @@ export const createStoreManager = async (
 	c: Context<AppEnv>,
 	input: CreateStoreManagerInput
 ) => {
+	const auth = requireUser(c);
 	const { storeId, userId } = input;
 
 	const store = await StoreData.getStoreByIdWithManagers(c.var.prisma, storeId);
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
-
-	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
-
-	const currentUserId = c.var.auth.id;
 
 	const isCurrentUserManager = store.managers.some(
-		m => m.managerId === currentUserId
+		m => m.managerId === auth.id
 	);
 
 	if (!isCurrentUserManager) {
-		throw new LogicError(LogicErrorCode.CannotManageStore);
+		throw new LogicError('CannotManageStore');
 	}
 
 	const manager = await StoreData.createStoreManager(c.var.prisma, {
@@ -304,15 +301,10 @@ export const createStoreManager = async (
 		userId
 	});
 
-	c.var.services.analytics.track({
-		event: 'store_manager_added',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId,
-			managerId: userId,
-			storeName: store.name
-		},
-		groups: { store: storeId }
+	track(c, 'store_manager_added', storeId, {
+		storeId,
+		managerId: userId,
+		storeName: store.name
 	});
 
 	return manager;
@@ -327,30 +319,25 @@ export const removeStoreManager = async (
 	c: Context<AppEnv>,
 	input: RemoveStoreManagerInput
 ) => {
+	const auth = requireUser(c);
 	const { storeId, userId } = input;
 
 	const store = await StoreData.getStoreByIdWithManagers(c.var.prisma, storeId);
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
-
-	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
-
-	const currentUserId = c.var.auth.id;
 
 	const isCurrentUserManager = store.managers.some(
-		m => m.managerId === currentUserId
+		m => m.managerId === auth.id
 	);
 
 	if (!isCurrentUserManager) {
-		throw new LogicError(LogicErrorCode.CannotManageStore);
+		throw new LogicError('CannotManageStore');
 	}
 
 	if (store.managers.length <= 1) {
-		throw new LogicError(LogicErrorCode.CannotRemoveLastManager);
+		throw new LogicError('CannotRemoveLastManager');
 	}
 
 	await StoreData.removeStoreManager(c.var.prisma, storeId, userId);
@@ -361,15 +348,10 @@ export const removeStoreManager = async (
 		sessions.map(session => SessionData.denySession(c.var.redis, session.id))
 	);
 
-	c.var.services.analytics.track({
-		event: 'store_manager_removed',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId,
-			removedManagerId: userId,
-			storeName: store.name
-		},
-		groups: { store: storeId }
+	track(c, 'store_manager_removed', storeId, {
+		storeId,
+		removedManagerId: userId,
+		storeName: store.name
 	});
 
 	return { success: true };
@@ -383,6 +365,7 @@ export const followStore = async (
 	c: Context<AppEnv>,
 	input: FollowStoreInput
 ) => {
+	const auth = requireUser(c);
 	const { storeId } = input;
 
 	const store = await StoreData.getStoreByIdWithFollowers(
@@ -391,29 +374,22 @@ export const followStore = async (
 	);
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
-
-	if (!c.var.auth) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
-
-	const currentUserId = c.var.auth.id;
 
 	const isAlreadyFollowing = store.followers.some(
-		f => f.followerId === currentUserId
+		f => f.followerId === auth.id
 	);
 
 	if (isAlreadyFollowing) {
-		throw new LogicError(LogicErrorCode.AlreadyFollowing);
+		throw new LogicError('AlreadyFollowing');
 	}
 
-	const follower = await StoreData.followStore(c.var.prisma, {
-		storeId,
-		userId: c.var.auth.id
+	const follower = await c.var.prisma.storeFollower.create({
+		data: { storeId, followerId: auth.id }
 	});
 
-	if (c.var.auth.anonymous) return follower;
+	if (auth.anonymous) return follower;
 
 	const pushTokens = await PushTokenData.getStorePushTokens(
 		c.var.prisma,
@@ -424,21 +400,13 @@ export const followStore = async (
 		if (pushToken) {
 			c.var.services.notifications.queueNotification({
 				type: NotificationType.NewFollower,
-				data: { followerName: c.var.auth.name },
+				data: { followerName: auth.name },
 				recipientTokens: [pushToken]
 			});
 		}
 	}
 
-	c.var.services.analytics.track({
-		event: 'store_followed',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId,
-			storeName: store.name
-		},
-		groups: { store: storeId }
-	});
+	track(c, 'store_followed', storeId, { storeId, storeName: store.name });
 
 	return follower;
 };
@@ -451,6 +419,7 @@ export const unfollowStore = async (
 	c: Context<AppEnv>,
 	input: UnfollowStoreInput
 ) => {
+	const auth = requireUser(c);
 	const { storeId } = input;
 
 	const store = await StoreData.getStoreByIdWithFollowers(
@@ -459,59 +428,28 @@ export const unfollowStore = async (
 	);
 
 	if (!store) {
-		throw new LogicError(LogicErrorCode.StoreNotFound);
+		throw new LogicError('StoreNotFound');
 	}
 
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
-
-	const currentUserId = c.var.auth.id;
-
-	const isFollowing = store.followers.some(f => f.followerId === currentUserId);
+	const isFollowing = store.followers.some(f => f.followerId === auth.id);
 
 	if (!isFollowing) {
-		throw new LogicError(LogicErrorCode.NotFollowing);
+		throw new LogicError('NotFollowing');
 	}
 
-	const follower = await StoreData.unfollowStore(c.var.prisma, {
-		storeId,
-		userId: c.var.auth.id
+	const follower = await c.var.prisma.storeFollower.delete({
+		where: { storeId_followerId: { storeId, followerId: auth.id } }
 	});
 
-	if (c.var.auth.anonymous) return follower;
+	if (auth.anonymous) return follower;
 
-	c.var.services.analytics.track({
-		event: 'store_unfollowed',
-		distinctId: c.var.auth.id,
-		properties: {
-			storeId,
-			storeName: store.name
-		},
-		groups: { store: storeId }
-	});
+	track(c, 'store_unfollowed', storeId, { storeId, storeName: store.name });
 
 	return follower;
 };
 
-export const getStoresByUserId = async (c: Context<AppEnv>, userId: string) => {
-	if (!c.var.auth?.id || userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
-	}
-
-	return StoreData.getStoresByUserId(c.var.prisma, userId);
-};
-
-export const getFollowedStores = async (c: Context<AppEnv>, userId: string) => {
-	if (!c.var.auth?.id || userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
-	}
-
-	return StoreData.getFollowedStores(c.var.prisma, userId);
-};
-
 export const getStores = async (c: Context<AppEnv>, query: any) => {
-	return StoreData.getStores(c.var.prisma, query);
+	return c.var.prisma.store.findMany({ ...query, select: Shapes.adminStore });
 };
 
 export const getStoreManagers = async (
@@ -519,19 +457,25 @@ export const getStoreManagers = async (
 	storeId: string,
 	query: any
 ) => {
-	return StoreData.getStoreManagers(
-		c.var.prisma,
-		storeId,
-		query,
-		c.var.isAdmin
-	);
+	return c.var.prisma.storeManager.findMany({
+		where: { storeId, ...query },
+		select: {
+			...Shapes.storeManager,
+			manager: {
+				select: c.var.isAdmin ? Shapes.adminUser : Shapes.publicUser
+			}
+		}
+	});
 };
 
 export const getStoresByManagerId = async (
 	c: Context<AppEnv>,
 	userId: string
 ) => {
-	return StoreData.getStoresByManagerId(c.var.prisma, userId);
+	return c.var.prisma.storeManager.findMany({
+		where: { managerId: userId },
+		select: { ...Shapes.storeManager, store: { select: Shapes.adminStore } }
+	});
 };
 
 export const getStoreProducts = async (
@@ -539,12 +483,10 @@ export const getStoreProducts = async (
 	storeId: string,
 	filters?: ProductFilters
 ) => {
-	return StoreData.getStoreProducts(
-		c.var.prisma,
-		storeId,
-		c.var.isAdmin,
-		filters
-	);
+	return c.var.prisma.store.findUnique({ where: { id: storeId } }).products({
+		select: c.var.isAdmin ? Shapes.adminProduct : Shapes.product,
+		...productFiltersToPrismaClause(filters)
+	});
 };
 
 export const getStoreOrders = async (
@@ -553,13 +495,22 @@ export const getStoreOrders = async (
 	filters?: OrderFilters,
 	options?: { excludePaymentPending?: boolean }
 ) => {
-	return StoreData.getStoreOrders(
-		c.var.prisma,
-		storeId,
-		c.var.isAdmin,
-		filters,
-		options
-	);
+	const { where, orderBy } = orderFiltersToPrismaClause(filters);
+
+	return c.var.prisma.order.findMany({
+		where: {
+			storeId,
+			...(options?.excludePaymentPending && {
+				status: { not: OrderStatus.PaymentPending }
+			}),
+			...where
+		},
+		orderBy: orderBy ?? { createdAt: 'desc' },
+		select: {
+			...Shapes.order,
+			user: { select: c.var.isAdmin ? Shapes.adminUser : Shapes.publicUser }
+		}
+	});
 };
 
 export const getStoreCustomer = async (
@@ -569,14 +520,28 @@ export const getStoreCustomer = async (
 ) => {
 	assertStoreScope(c, storeId);
 
-	const customer = await StoreData.getStoreCustomer(
-		c.var.prisma,
-		storeId,
-		userId
-	);
+	const customer = await c.var.prisma.user.findUnique({
+		where: { id: userId },
+		select: {
+			...Shapes.publicUser,
+			orders: {
+				where: { storeId },
+				select: {
+					...Shapes.order,
+					products: {
+						select: {
+							...Shapes.orderProduct,
+							product: { select: Shapes.product }
+						}
+					}
+				},
+				orderBy: { createdAt: 'desc' }
+			}
+		}
+	});
 
 	if (!customer) {
-		throw new LogicError(LogicErrorCode.UserNotFound, 'Customer not found');
+		throw new LogicError('UserNotFound');
 	}
 
 	return customer;
@@ -584,7 +549,12 @@ export const getStoreCustomer = async (
 
 export const getTrendingStores = async (
 	c: Context<AppEnv>,
-	options: StoreData.GetTrendingStoresOptions = {}
+	options: { take?: number } = {}
 ) => {
-	return StoreData.getTrendingStores(c.var.prisma, options);
+	return c.var.prisma.store.findMany({
+		where: { unlisted: false },
+		select: Shapes.store,
+		orderBy: [{ orderCount: 'desc' }, { createdAt: 'desc' }],
+		take: options.take ?? 6
+	});
 };

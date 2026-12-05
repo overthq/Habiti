@@ -1,87 +1,12 @@
 import {
 	AccountKind,
 	LedgerReason,
-	Prisma,
 	OrderStatus
 } from '../../generated/prisma/client';
-import { OrderFilters, orderFiltersToPrismaClause } from '../../utils/queries';
-import { LogicError, LogicErrorCode } from '../logic/errors';
+import { LogicError } from '../logic/errors';
 import { moveMoney } from './ledger';
 import type { PrismaClient, TransactionClient } from '../../config/prisma';
 import * as Shapes from './shapes';
-
-export const getOrderData = (
-	products: Prisma.CartProductGetPayload<{
-		include: { product: true };
-	}>[]
-) => {
-	let total = 0;
-
-	const orderData = products.map(p => {
-		total += p.product.unitPrice * p.quantity;
-
-		return {
-			productId: p.productId,
-			unitPrice: p.product.unitPrice,
-			quantity: p.quantity
-		};
-	});
-
-	return { orderData, total };
-};
-
-interface IncrementStoreOrderCountParams {
-	storeId: string;
-}
-
-export const incrementStoreOrderCount = async (
-	prisma: TransactionClient,
-	params: IncrementStoreOrderCountParams
-) => {
-	const { storeId } = params;
-
-	const store = await prisma.store.update({
-		where: { id: storeId },
-		data: {
-			orderCount: { increment: 1 }
-		},
-		select: { orderCount: true }
-	});
-
-	return store;
-};
-
-interface CreateOrderWithProductsParams {
-	userId: string;
-	storeId: string;
-	serialNumber: number;
-	orderData: { productId: string; unitPrice: number; quantity: number }[];
-	total: number;
-	transactionFee: number;
-	serviceFee: number;
-	status: OrderStatus;
-}
-
-export const createOrderWithProducts = async (
-	prisma: TransactionClient,
-	params: CreateOrderWithProductsParams
-) => {
-	const order = await prisma.order.create({
-		data: {
-			userId: params.userId,
-			storeId: params.storeId,
-			serialNumber: params.serialNumber,
-			products: { createMany: { data: params.orderData } },
-			total: params.total,
-			transactionFee: params.transactionFee,
-			serviceFee: params.serviceFee,
-			status: params.status
-		},
-		select: Shapes.order
-	});
-
-	return order;
-};
 
 interface DecrementProductQuantitiesParams {
 	products: { productId: string; quantity: number }[];
@@ -103,7 +28,7 @@ export const decrementProductQuantities = async (
 		});
 
 		if (res.count === 0) {
-			throw new LogicError(LogicErrorCode.ProductInsufficientStock);
+			throw new LogicError('ProductInsufficientStock');
 		}
 	}
 
@@ -132,49 +57,46 @@ export const restoreProductQuantities = async (
 	}
 };
 
-interface CreateOrderParams {
-	userId: string;
-	storeId: string;
-	total: number;
-	transactionFee?: number;
-	serviceFee?: number;
-	status?: OrderStatus;
-}
-
-export const createOrder = async (
-	prisma: PrismaClient,
-	params: CreateOrderParams
-) => {
-	const order = await prisma.$transaction(async p => {
-		const store = await p.store.update({
-			where: { id: params.storeId },
-			data: { orderCount: { increment: 1 } },
-			select: { orderCount: true }
-		});
-
-		return p.order.create({
-			data: {
-				userId: params.userId,
-				storeId: params.storeId,
-				serialNumber: store.orderCount,
-				total: params.total,
-				transactionFee: params.transactionFee ?? 0,
-				serviceFee: params.serviceFee ?? 0,
-				status: params.status ?? OrderStatus.Pending
-			}
-		});
-	});
-
-	return order;
-};
-
 interface OrderBeforeUpdate {
 	id: string;
 	storeId: string;
 	userId: string;
 	total: number;
+	serviceFee: number;
 	status: OrderStatus;
 }
+
+export const recordOrderPayment = async (
+	tx: TransactionClient,
+	order: Omit<OrderBeforeUpdate, 'status'>,
+	webhookEventId?: string | null
+) => {
+	const payment = await moveMoney(tx, {
+		key: `order:${order.id}:paid`,
+		reason: LedgerReason.OrderPaid,
+		amount: BigInt(order.total),
+		from: { kind: AccountKind.PlatformCash },
+		to: { kind: AccountKind.Unrealized, storeId: order.storeId },
+		description: 'Payment confirmed',
+		orderId: order.id,
+		webhookEventId
+	});
+
+	if (payment && order.serviceFee > 0) {
+		await moveMoney(tx, {
+			key: `order:${order.id}:paid:fee`,
+			reason: LedgerReason.OrderPaid,
+			amount: BigInt(order.serviceFee),
+			from: { kind: AccountKind.PlatformCash },
+			to: { kind: AccountKind.PlatformFeeRevenue },
+			description: 'Service fee',
+			orderId: order.id,
+			webhookEventId
+		});
+	}
+
+	return payment;
+};
 
 // Changes an order's status and moves the store's money to match, in the
 // caller's transaction, so an order can never advance without its money.
@@ -185,7 +107,12 @@ export const updateOrderStatus = async (
 ) => {
 	const updated = await tx.order.update({
 		where: { id: order.id },
-		data: { status },
+		data: {
+			status,
+			...(status === OrderStatus.ReadyForPickup && {
+				readyForPickupAt: new Date()
+			})
+		},
 		include: {
 			products: { include: { product: true } },
 			store: true,
@@ -195,7 +122,12 @@ export const updateOrderStatus = async (
 
 	const unrealized = { kind: AccountKind.Unrealized, storeId: order.storeId };
 
-	if (status === OrderStatus.Completed) {
+	if (
+		status === OrderStatus.Pending &&
+		order.status === OrderStatus.PaymentPending
+	) {
+		await recordOrderPayment(tx, order);
+	} else if (status === OrderStatus.Completed) {
 		await moveMoney(tx, {
 			key: `order:${order.id}:completed`,
 			reason: LedgerReason.OrderCompleted,
@@ -249,79 +181,4 @@ export const getOrderById = async (
 	});
 
 	return order;
-};
-
-export const getOrderByIdWithStore = async (
-	prisma: PrismaClient,
-	orderId: string
-) => {
-	const order = await prisma.order.findUnique({
-		where: { id: orderId },
-		include: { store: true }
-	});
-
-	return order;
-};
-
-export const getOrderByIdWithProducts = async (
-	prisma: TransactionClient,
-	orderId: string
-) => {
-	const order = await prisma.order.findUnique({
-		where: { id: orderId },
-		include: {
-			store: true,
-			products: true
-		}
-	});
-
-	return order;
-};
-
-export const getOrdersByUserId = async (
-	prisma: PrismaClient,
-	userId: string,
-	query: Prisma.OrderFindManyArgs
-) => {
-	const orders = await prisma.order.findMany({
-		orderBy: { createdAt: 'desc' },
-		...query,
-		where: { ...query.where, userId },
-		select: {
-			...Shapes.order,
-			store: {
-				select: {
-					...Shapes.store,
-					addresses: { select: Shapes.address, take: 1 }
-				}
-			},
-			products: {
-				select: {
-					...Shapes.orderProduct,
-					product: { select: Shapes.product }
-				}
-			}
-		}
-	});
-
-	return orders;
-};
-
-export const getOrders = async (
-	prisma: PrismaClient,
-	filters?: OrderFilters
-) => {
-	const { where, orderBy } = orderFiltersToPrismaClause(filters);
-
-	const orders = await prisma.order.findMany({
-		where,
-		orderBy: orderBy ?? { createdAt: 'desc' },
-		select: {
-			...Shapes.order,
-			store: { select: Shapes.adminStore },
-			user: { select: Shapes.adminUser }
-		}
-	});
-
-	return orders;
 };

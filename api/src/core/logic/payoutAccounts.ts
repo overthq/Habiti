@@ -1,13 +1,17 @@
 import type { Context } from 'hono';
 
 import type { AppEnv } from '../../types/hono';
+import { track } from '../analytics';
 import { PayoutAccountStatus } from '../../generated/prisma/client';
 import * as PayoutAccountData from '../data/payoutAccounts';
 import { PAYSTACK_PROVIDER } from '../data/payoutAccounts';
-import { createTransferRecipient, resolveAccountNumber } from '../payments';
+import {
+	createTransferRecipient,
+	resolveAccountNumber
+} from '../../lib/paystack';
 import { runSerializable } from '../../utils/prisma';
 import { assertStoreScope } from './permissions';
-import { LogicError, LogicErrorCode } from './errors';
+import { LogicError } from './errors';
 
 export const MAX_PAYOUT_ACCOUNTS_PER_STORE = 1;
 
@@ -77,7 +81,7 @@ export const addPayoutAccount = async (
 	}).catch(() => null);
 
 	if (!resolved?.status || !resolved.data?.account_number) {
-		throw new LogicError(LogicErrorCode.BankAccountVerificationFailed);
+		throw new LogicError('BankAccountVerificationFailed');
 	}
 
 	const accountName: string = resolved.data.account_name;
@@ -102,7 +106,7 @@ export const addPayoutAccount = async (
 
 	if (activeCount >= MAX_PAYOUT_ACCOUNTS_PER_STORE) {
 		if (!input.replaceExisting) {
-			throw new LogicError(LogicErrorCode.PayoutAccountLimitReached);
+			throw new LogicError('PayoutAccountLimitReached');
 		}
 
 		// Ensure there are no pending payouts.
@@ -112,7 +116,7 @@ export const addPayoutAccount = async (
 		);
 
 		if (inFlight > 0) {
-			throw new LogicError(LogicErrorCode.PayoutAccountInUse);
+			throw new LogicError('PayoutAccountInUse');
 		}
 
 		replacing = true;
@@ -125,7 +129,7 @@ export const addPayoutAccount = async (
 	}).catch(() => null);
 
 	if (!recipient?.status || !recipient.data?.recipient_code) {
-		throw new LogicError(LogicErrorCode.BankAccountVerificationFailed);
+		throw new LogicError('BankAccountVerificationFailed');
 	}
 
 	const details = recipient.data.details;
@@ -166,18 +170,13 @@ export const addPayoutAccount = async (
 		});
 	});
 
-	c.var.services.analytics.track({
-		event: 'payout_account_added',
-		distinctId: c.var.auth!.id,
-		properties: {
-			storeId: scope.storeId,
-			payoutAccountId: account.id,
-			bankCode: account.bankCode,
-			reactivated: !!existing,
-			replacedExisting: replacing,
-			actor: c.var.isAdmin ? 'admin' : 'manager'
-		},
-		groups: { store: scope.storeId }
+	track(c, 'payout_account_added', scope.storeId, {
+		storeId: scope.storeId,
+		payoutAccountId: account.id,
+		bankCode: account.bankCode,
+		reactivated: !!existing,
+		replacedExisting: replacing,
+		actor: c.var.isAdmin ? 'admin' : 'manager'
 	});
 
 	return toPayoutAccountView(account);
@@ -197,7 +196,7 @@ export const setDefaultPayoutAccount = async (
 	);
 
 	if (!account || account.status !== PayoutAccountStatus.Active) {
-		throw new LogicError(LogicErrorCode.PayoutAccountNotFound);
+		throw new LogicError('PayoutAccountNotFound');
 	}
 
 	if (account.isDefault) return toPayoutAccountView(account);
@@ -223,7 +222,7 @@ export const removePayoutAccount = async (
 	);
 
 	if (!account || account.status !== PayoutAccountStatus.Active) {
-		throw new LogicError(LogicErrorCode.PayoutAccountNotFound);
+		throw new LogicError('PayoutAccountNotFound');
 	}
 
 	const inFlight = await PayoutAccountData.countProcessingPayouts(
@@ -232,7 +231,7 @@ export const removePayoutAccount = async (
 	);
 
 	if (inFlight > 0) {
-		throw new LogicError(LogicErrorCode.PayoutAccountInUse);
+		throw new LogicError('PayoutAccountInUse');
 	}
 
 	await runSerializable(c.var.prisma, async tx => {
@@ -255,15 +254,10 @@ export const removePayoutAccount = async (
 		}
 	});
 
-	c.var.services.analytics.track({
-		event: 'payout_account_removed',
-		distinctId: c.var.auth!.id,
-		properties: {
-			storeId: scope.storeId,
-			payoutAccountId: account.id,
-			actor: c.var.isAdmin ? 'admin' : 'manager'
-		},
-		groups: { store: scope.storeId }
+	track(c, 'payout_account_removed', scope.storeId, {
+		storeId: scope.storeId,
+		payoutAccountId: account.id,
+		actor: c.var.isAdmin ? 'admin' : 'manager'
 	});
 
 	return { id: account.id };
@@ -282,7 +276,7 @@ export const resolvePayoutAccount = async (
 		);
 
 		if (!account || account.status !== PayoutAccountStatus.Active) {
-			throw new LogicError(LogicErrorCode.PayoutAccountNotFound);
+			throw new LogicError('PayoutAccountNotFound');
 		}
 
 		return account;
@@ -294,7 +288,7 @@ export const resolvePayoutAccount = async (
 	);
 
 	if (!account) {
-		throw new LogicError(LogicErrorCode.NoAccountDetails);
+		throw new LogicError('NoAccountDetails');
 	}
 
 	return account;

@@ -4,14 +4,16 @@ import * as CartData from '../data/carts';
 import * as ProductData from '../data/products';
 import * as Shapes from '../data/shapes';
 import type { AppEnv } from '../../types/hono';
-import { ProductStatus } from '../../generated/prisma/client';
-import { LogicError, LogicErrorCode } from './errors';
+import { track } from '../analytics';
+import { ProductStatus, type Cart } from '../../generated/prisma/client';
+import { LogicError } from './errors';
+import { requireUser } from './permissions';
 
 export const getCartById = async (c: Context<AppEnv>, cartId: string) => {
 	const cart = await CartData.getCartById(c.var.prisma, cartId);
 
 	if (!cart) {
-		throw new LogicError(LogicErrorCode.CartNotFound);
+		throw new LogicError('CartNotFound');
 	}
 
 	// Allow access if:
@@ -22,10 +24,10 @@ export const getCartById = async (c: Context<AppEnv>, cartId: string) => {
 
 	if (!isOwner && !isGuestCart) {
 		if (!c.var.auth?.id) {
-			throw new LogicError(LogicErrorCode.NotAuthenticated);
+			throw new LogicError('NotAuthenticated');
 		}
 
-		throw new LogicError(LogicErrorCode.Forbidden);
+		throw new LogicError('Forbidden');
 	}
 
 	const cartViewerContext = c.var.auth?.id
@@ -47,18 +49,6 @@ export const getCartById = async (c: Context<AppEnv>, cartId: string) => {
 	};
 };
 
-export const getCartsByUserId = async (c: Context<AppEnv>, userId: string) => {
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
-
-	if (userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
-	}
-
-	return CartData.getCartsByUserId(c.var.prisma, userId);
-};
-
 interface AddProductToCartInput {
 	storeId: string;
 	productId: string;
@@ -73,7 +63,7 @@ export const addProductToCart = async (
 	const { storeId, productId, quantity, cartId } = input;
 
 	if (quantity <= 0) {
-		throw new LogicError(LogicErrorCode.InvalidQuantity);
+		throw new LogicError('InvalidQuantity');
 	}
 
 	const product = await ProductData.getProductById(
@@ -83,33 +73,42 @@ export const addProductToCart = async (
 	);
 
 	if (product?.status !== ProductStatus.Active) {
-		throw new LogicError(LogicErrorCode.ProductNotFound);
+		throw new LogicError('ProductNotFound');
 	}
 
 	if (product.storeId !== storeId) {
-		throw new LogicError(LogicErrorCode.ProductStoreMismatch);
+		throw new LogicError('ProductStoreMismatch');
 	}
 
-	const cartProduct = await CartData.addProductToCart(c.var.prisma, {
-		storeId,
-		productId,
-		quantity,
-		...(c.var.auth?.id && { userId: c.var.auth.id }),
-		...(cartId && { cartId })
-	});
+	let cart: Cart | null = null;
 
-	// Only track analytics if user is authenticated
-	if (c.var.auth?.id) {
-		c.var.services.analytics.track({
-			event: 'product_added_to_cart',
-			distinctId: c.var.auth.id,
-			properties: {
-				productId,
-				quantity
-			},
-			groups: { store: storeId }
+	if (c.var.auth) {
+		const userId = c.var.auth.id;
+
+		cart = await c.var.prisma.cart.upsert({
+			where: { userId_storeId: { userId, storeId } },
+			update: {},
+			create: { userId, storeId }
+		});
+	} else if (cartId) {
+		cart = await c.var.prisma.cart.findUnique({
+			where: { id: cartId, userId: null }
 		});
 	}
+
+	// FIXME: Return 404 when the cart does not exist.
+	if (!cart || cart.storeId !== storeId) {
+		cart = await c.var.prisma.cart.create({ data: { storeId } });
+	}
+
+	// TODO: Prevent case where identical products can exist in the same cart
+	const cartProduct = await c.var.prisma.cartProduct.upsert({
+		where: { cartId_productId: { cartId: cart.id, productId } },
+		update: { quantity },
+		create: { cartId: cart.id, productId, quantity }
+	});
+
+	track(c, 'product_added_to_cart', storeId, { productId, quantity });
 
 	return cartProduct;
 };
@@ -123,41 +122,24 @@ export const removeProductFromCart = async (
 	c: Context<AppEnv>,
 	input: RemoveProductFromCartInput
 ) => {
+	const auth = requireUser(c);
 	const { cartId, productId } = input;
-
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
 
 	const cart = await CartData.getCartById(c.var.prisma, cartId);
 
 	if (!cart) {
-		throw new LogicError(LogicErrorCode.CartNotFound);
+		throw new LogicError('CartNotFound');
 	}
 
-	if (cart.userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+	if (cart.userId !== auth.id) {
+		throw new LogicError('Forbidden');
 	}
 
-	const cartProduct = await CartData.removeProductFromCart(c.var.prisma, {
-		userId: c.var.auth.id,
-		cartId,
-		productId
+	const cartProduct = await c.var.prisma.cartProduct.delete({
+		where: { cartId_productId: { cartId, productId } }
 	});
 
-	if (!cartProduct) {
-		throw new LogicError(LogicErrorCode.NotFound);
-	}
-
-	c.var.services.analytics.track({
-		event: 'product_removed_from_cart',
-		distinctId: c.var.auth.id,
-		properties: {
-			productId,
-			cartId
-		},
-		groups: { store: cart.storeId }
-	});
+	track(c, 'product_removed_from_cart', cart.storeId, { productId, cartId });
 
 	return cartProduct;
 };
@@ -172,88 +154,49 @@ export const updateCartProductQuantity = async (
 	c: Context<AppEnv>,
 	input: UpdateCartQuantityInput
 ) => {
+	const auth = requireUser(c);
 	const { cartId, productId, quantity } = input;
 
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
-
 	if (quantity < 0) {
-		throw new LogicError(LogicErrorCode.NegativeQuantity);
+		throw new LogicError('NegativeQuantity');
 	}
 
 	const cart = await CartData.getCartById(c.var.prisma, cartId);
 
 	if (!cart) {
-		throw new LogicError(LogicErrorCode.CartNotFound);
+		throw new LogicError('CartNotFound');
 	}
 
-	if (cart.userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
+	if (cart.userId !== auth.id) {
+		throw new LogicError('Forbidden');
 	}
 
-	const cartProduct = await CartData.updateCartProductQuantity(c.var.prisma, {
-		cartId,
+	const where = { cartId_productId: { cartId, productId } };
+	const include = { cart: true, product: true };
+
+	const cartProduct =
+		quantity === 0
+			? await c.var.prisma.cartProduct.delete({ where, include })
+			: await c.var.prisma.cartProduct.upsert({
+					where,
+					update: { quantity },
+					create: { cartId, productId, quantity },
+					include
+				});
+
+	track(c, 'cart_quantity_updated', cart.storeId, {
 		productId,
-		quantity
-	});
-
-	c.var.services.analytics.track({
-		event: 'cart_quantity_updated',
-		distinctId: c.var.auth.id,
-		properties: {
-			productId,
-			cartId,
-			newQuantity: quantity
-		},
-		groups: { store: cart.storeId }
+		cartId,
+		newQuantity: quantity
 	});
 
 	return cartProduct;
 };
 
-interface DeleteCartInput {
-	cartId: string;
-}
-
-export const deleteCart = async (
-	c: Context<AppEnv>,
-	input: DeleteCartInput
-) => {
-	const { cartId } = input;
-
-	if (!c.var.auth?.id) {
-		throw new LogicError(LogicErrorCode.NotAuthenticated);
-	}
-
-	const cart = await CartData.getCartById(c.var.prisma, cartId);
-
-	if (!cart) {
-		throw new LogicError(LogicErrorCode.CartNotFound);
-	}
-
-	if (cart.userId !== c.var.auth.id) {
-		throw new LogicError(LogicErrorCode.Forbidden);
-	}
-
-	await CartData.deleteCartById(c.var.prisma, cartId);
-
-	c.var.services.analytics.track({
-		event: 'cart_deleted',
-		distinctId: c.var.auth.id,
-		properties: {
-			cartId,
-			productCount: cart.products.length,
-			cartValue: cart.total
-		},
-		groups: { store: cart.storeId }
-	});
-
-	return cart;
-};
-
 export const calculatePaystackFee = (subTotal: number) => {
-	return Math.min(200000, 0.015 * subTotal + (subTotal >= 250000 ? 10000 : 0));
+	const percentage = Math.floor((subTotal * 15) / 1000);
+
+	return Math.min(200000, percentage + (subTotal >= 250000 ? 10000 : 0));
 };
 
 export const calculateHabitiFee = () => 100_00;
