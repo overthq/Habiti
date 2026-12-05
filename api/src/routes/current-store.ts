@@ -346,7 +346,7 @@ currentStore.put(
 		const category = await ProductLogic.updateStoreProductCategory(c, {
 			categoryId: c.req.param('id'),
 			name,
-			description
+			...(description !== undefined && { description })
 		});
 
 		return c.json({ category });
