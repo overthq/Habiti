@@ -1,4 +1,6 @@
 import { type Column } from '@tanstack/react-table';
+
+import { type DataTableFeatures } from '@/components/ui/data-table';
 import { ArrowDown, ArrowUp, ChevronsUpDown, EyeOff } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -12,14 +14,14 @@ import {
 } from '@/components/ui/dropdown-menu';
 
 interface DataTableColumnHeaderProps<
-	TData,
+	TData extends object,
 	TValue
 > extends React.HTMLAttributes<HTMLDivElement> {
-	column: Column<TData, TValue>;
+	column: Column<DataTableFeatures, TData, TValue>;
 	title: string;
 }
 
-export function DataTableColumnHeader<TData, TValue>({
+export function DataTableColumnHeader<TData extends object, TValue>({
 	column,
 	title,
 	className

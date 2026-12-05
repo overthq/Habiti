@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 
 import { useUserStoresQuery } from '@/data/queries';
 import { type ManagedStore, type User } from '@habiti/data';
-import { DataTable } from '../ui/data-table';
+import { DataTable, type DataTableFeatures } from '../ui/data-table';
 import { Button } from '../ui/button';
 import StatusPill from '../status-pill';
 
@@ -11,7 +11,7 @@ interface UserStoresProps {
 	user: User;
 }
 
-const columns: ColumnDef<ManagedStore>[] = [
+const columns: ColumnDef<DataTableFeatures, ManagedStore>[] = [
 	{
 		header: 'Name',
 		accessorKey: 'store.name',

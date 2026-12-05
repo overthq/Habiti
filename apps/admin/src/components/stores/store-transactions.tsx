@@ -1,7 +1,7 @@
-import { DataTable } from '../ui/data-table';
+import { type ColumnDef } from '@tanstack/react-table';
+import { DataTable, type DataTableFeatures } from '../ui/data-table';
 import { useStoreTransactionsQuery } from '@/data/queries';
 import { useUpdateTransactionMutation } from '@/data/mutations';
-import { type ColumnDef } from '@tanstack/react-table';
 import {
 	type Transaction,
 	TransactionStatus,
@@ -81,7 +81,7 @@ const PayoutActions = ({
 const StoreTransactions = ({ storeId }: { storeId: string }) => {
 	const { data } = useStoreTransactionsQuery(storeId);
 
-	const columns: ColumnDef<Transaction>[] = [
+	const columns: ColumnDef<DataTableFeatures, Transaction>[] = [
 		{
 			header: 'Type',
 			accessorKey: 'type',

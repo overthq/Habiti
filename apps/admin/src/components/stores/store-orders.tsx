@@ -1,13 +1,13 @@
-import { DataTable } from '../ui/data-table';
-import { useStoreOrdersQuery } from '@/data/queries';
 import { type ColumnDef } from '@tanstack/react-table';
+import { DataTable, type DataTableFeatures } from '../ui/data-table';
+import { useStoreOrdersQuery } from '@/data/queries';
 import { type StoreOrder } from '@habiti/data';
 import { formatNaira } from '@/utils/format';
 import OrderStatusPill from '../order-status-pill';
 import { Button } from '../ui/button';
 import { Link } from '@tanstack/react-router';
 
-const columns: ColumnDef<StoreOrder>[] = [
+const columns: ColumnDef<DataTableFeatures, StoreOrder>[] = [
 	{
 		id: 'name',
 		header: 'Customer',
