@@ -64,7 +64,7 @@
 	},
 	"devDependencies": {
 		"@babel/core": "^8.1.5",
-		"@babel/preset-typescript": "^7.17.12",
+		"@babel/preset-typescript": "^8.1.5",
 		"@sentry/cli": "^3.8.2",
 		"@types/lodash.debounce": "^4.0.9",
 		"@types/node": "^26",
