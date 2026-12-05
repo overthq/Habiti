@@ -62,7 +62,7 @@
 		"zustand": "^5.1.0"
 	},
 	"devDependencies": {
-		"@babel/core": "^7.29.7",
+		"@babel/core": "^8.1.5",
 		"@sentry/cli": "^3.8.2",
 		"@types/cors": "^2.8.17",
 		"@types/extract-files": "^8.1.1",
