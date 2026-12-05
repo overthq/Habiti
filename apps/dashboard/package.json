@@ -19,7 +19,7 @@
 		"@habiti/common": "workspace:*",
 		"@habiti/components": "workspace:*",
 		"@habiti/data": "workspace:*",
-		"@hookform/resolvers": "^7.0.9",
+		"@hookform/resolvers": "^7.0.10",
 		"@react-native-async-storage/async-storage": "2.2.0",
 		"@react-native-masked-view/masked-view": "0.3.2",
 		"@react-navigation/bottom-tabs": "^7.22.0",
@@ -68,7 +68,7 @@
 		"@types/extract-files": "^8.1.1",
 		"@types/react": "~19.3.0",
 		"@types/react-dom": "~19.3.0",
-		"babel-preset-expo": "~58.0.27",
+		"babel-preset-expo": "~58.0.28",
 		"typescript": "~6.0.3"
 	}
 }
