@@ -1,13 +1,13 @@
-import { DataTable } from '../ui/data-table';
-import { useStoreProductsQuery } from '@/data/queries';
 import { type ColumnDef } from '@tanstack/react-table';
+import { DataTable, type DataTableFeatures } from '../ui/data-table';
+import { useStoreProductsQuery } from '@/data/queries';
 import { type Product } from '@habiti/data';
 import { formatNaira } from '@/utils/format';
 import { Link } from '@tanstack/react-router';
 import { Button } from '../ui/button';
 import CreateProductDialog from './create-product-dialog';
 
-const columns: ColumnDef<Product>[] = [
+const columns: ColumnDef<DataTableFeatures, Product>[] = [
 	{
 		header: 'Name',
 		accessorKey: 'name',

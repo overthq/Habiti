@@ -21,7 +21,7 @@ import {
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
-import { DataTable } from '@/components/ui/data-table';
+import { DataTable, type DataTableFeatures } from '@/components/ui/data-table';
 import { DataTableColumnHeader } from '@/components/data-table-column-header';
 import { BulkActionsToolbar } from '@/components/bulk-actions-toolbar';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -38,7 +38,7 @@ export const Route = createFileRoute('/_dashboard/users/')({
 	component: Users
 });
 
-const columns: ColumnDef<User>[] = [
+const columns: ColumnDef<DataTableFeatures, User>[] = [
 	{
 		id: 'select',
 		header: ({ table }) => (

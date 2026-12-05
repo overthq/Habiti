@@ -12,7 +12,7 @@ import { useBulkUpdateOrdersMutation } from '@/data/mutations';
 import { type AdminOrder, type OrderFilters, OrderStatus } from '@habiti/data';
 import { formatNaira } from '@/utils/format';
 import { Checkbox } from '@/components/ui/checkbox';
-import { DataTable } from '@/components/ui/data-table';
+import { DataTable, type DataTableFeatures } from '@/components/ui/data-table';
 import { DataTableColumnHeader } from '@/components/data-table-column-header';
 import { Button } from '@/components/ui/button';
 import { BulkActionsToolbar } from '@/components/bulk-actions-toolbar';
@@ -37,7 +37,7 @@ export const Route = createFileRoute('/_dashboard/orders/')({
 	component: OrdersPage
 });
 
-const columns: ColumnDef<AdminOrder>[] = [
+const columns: ColumnDef<DataTableFeatures, AdminOrder>[] = [
 	{
 		id: 'select',
 		header: ({ table }) => (

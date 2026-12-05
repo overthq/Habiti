@@ -1,15 +1,21 @@
 import * as React from 'react';
 import {
 	type ColumnDef,
-	type ColumnFiltersState,
 	type SortingState,
 	type RowSelectionState,
+	columnVisibilityFeature,
+	createPaginatedRowModel,
+	createSortedRowModel,
 	flexRender,
-	getCoreRowModel,
-	getFilteredRowModel,
-	getPaginationRowModel,
-	getSortedRowModel,
-	useReactTable
+	rowPaginationFeature,
+	rowSelectionFeature,
+	rowSortingFeature,
+	sortFn_alphanumeric,
+	sortFn_basic,
+	sortFn_datetime,
+	sortFn_text,
+	tableFeatures,
+	useTable
 } from '@tanstack/react-table';
 
 import { Button } from '@/components/ui/button';
@@ -37,8 +43,25 @@ import {
 	SelectValue
 } from './select';
 
-interface DataTableProps<TData, TValue> {
-	columns: ColumnDef<TData, TValue>[];
+const features = tableFeatures({
+	columnVisibilityFeature,
+	rowPaginationFeature,
+	rowSelectionFeature,
+	rowSortingFeature,
+	paginatedRowModel: createPaginatedRowModel(),
+	sortedRowModel: createSortedRowModel(),
+	sortFns: {
+		alphanumeric: sortFn_alphanumeric,
+		basic: sortFn_basic,
+		datetime: sortFn_datetime,
+		text: sortFn_text
+	}
+});
+
+export type DataTableFeatures = typeof features;
+
+interface DataTableProps<TData extends object> {
+	columns: ColumnDef<DataTableFeatures, TData>[];
 	data: TData[];
 	filterButtons?: React.ReactNode;
 	searchValue?: string;
@@ -52,7 +75,7 @@ interface DataTableProps<TData, TValue> {
 	onSortingChange?: (sorting: SortingState) => void;
 }
 
-export function DataTable<TData, TValue>({
+export function DataTable<TData extends object>({
 	columns,
 	data,
 	filterButtons,
@@ -65,11 +88,8 @@ export function DataTable<TData, TValue>({
 	getRowId,
 	sorting: externalSorting,
 	onSortingChange: externalOnSortingChange
-}: DataTableProps<TData, TValue>) {
+}: DataTableProps<TData>) {
 	const [internalSorting, setInternalSorting] = React.useState<SortingState>(
-		[]
-	);
-	const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
 		[]
 	);
 	const [internalRowSelection, setInternalRowSelection] =
@@ -93,8 +113,7 @@ export function DataTable<TData, TValue>({
 	const effectiveRowSelection = rowSelection ?? internalRowSelection;
 	const handleRowSelectionChange = (
 		updaterOrValue:
-			| RowSelectionState
-			| ((old: RowSelectionState) => RowSelectionState)
+			RowSelectionState | ((old: RowSelectionState) => RowSelectionState)
 	) => {
 		const newValue =
 			typeof updaterOrValue === 'function'
@@ -107,23 +126,18 @@ export function DataTable<TData, TValue>({
 		}
 	};
 
-	const table = useReactTable({
+	const table = useTable({
+		features,
 		data,
 		columns,
 		onSortingChange: handleSortingChange,
-		onColumnFiltersChange: setColumnFilters,
-		getCoreRowModel: getCoreRowModel(),
-		getPaginationRowModel: getPaginationRowModel(),
-		getSortedRowModel: getSortedRowModel(),
-		getFilteredRowModel: getFilteredRowModel(),
 		onRowSelectionChange: handleRowSelectionChange,
 		getRowId,
 		initialState: {
-			pagination: { pageSize: defaultPageSize }
+			pagination: { pageIndex: 0, pageSize: defaultPageSize }
 		},
 		state: {
 			sorting,
-			columnFilters,
 			rowSelection: effectiveRowSelection
 		}
 	});
@@ -204,15 +218,13 @@ export function DataTable<TData, TValue>({
 							Rows per page
 						</Label>
 						<Select
-							value={`${table.getState().pagination.pageSize}`}
+							value={`${table.state.pagination.pageSize}`}
 							onValueChange={value => {
 								table.setPageSize(Number(value));
 							}}
 						>
 							<SelectTrigger size='sm' className='w-20' id='rows-per-page'>
-								<SelectValue
-									placeholder={table.getState().pagination.pageSize}
-								/>
+								<SelectValue placeholder={table.state.pagination.pageSize} />
 							</SelectTrigger>
 							<SelectContent side='top'>
 								{[10, 20, 30, 40, 50].map(pageSize => (
@@ -224,7 +236,7 @@ export function DataTable<TData, TValue>({
 						</Select>
 					</div>
 					<div className='flex w-fit items-center justify-center text-sm font-medium'>
-						Page {table.getState().pagination.pageIndex + 1} of{' '}
+						Page {table.state.pagination.pageIndex + 1} of{' '}
 						{table.getPageCount()}
 					</div>
 					<div className='ml-auto flex items-center gap-2 lg:ml-0'>

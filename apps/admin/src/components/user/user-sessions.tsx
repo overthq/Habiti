@@ -1,14 +1,14 @@
+import { type ColumnDef } from '@tanstack/react-table';
 import { useUserSessionsQuery } from '@/data/queries';
 import { type Session, type User } from '@habiti/data';
-import { DataTable } from '../ui/data-table';
-import { type ColumnDef } from '@tanstack/react-table';
+import { DataTable, type DataTableFeatures } from '../ui/data-table';
 import StatusPill from '../status-pill';
 
 interface UserSessionsProps {
 	user: User;
 }
 
-const columns: ColumnDef<Session>[] = [
+const columns: ColumnDef<DataTableFeatures, Session>[] = [
 	{
 		header: 'IP Address',
 		accessorKey: 'ipAddress',

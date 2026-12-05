@@ -10,7 +10,7 @@ import {
 	useBulkUpdateStoresMutation,
 	useBulkDeleteStoresMutation
 } from '@/data/mutations';
-import { DataTable } from '@/components/ui/data-table';
+import { DataTable, type DataTableFeatures } from '@/components/ui/data-table';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -34,7 +34,7 @@ export const Route = createFileRoute('/_dashboard/stores/')({
 	component: Stores
 });
 
-const columns: ColumnDef<Store>[] = [
+const columns: ColumnDef<DataTableFeatures, Store>[] = [
 	{
 		id: 'select',
 		header: ({ table }) => (
