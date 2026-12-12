@@ -39,7 +39,7 @@
 		"dotenv": "^16.4.7",
 		"expo-server-sdk": "^8.0.0",
 		"fs-capacitor": "^8.0.0",
-		"hono": "^4.13.23",
+		"hono": "^5.0.0",
 		"hono-rate-limiter": "^0.5.4",
 		"jose": "^6.2.19",
 		"jsonwebtoken": "^9.0.3",
