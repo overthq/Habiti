@@ -49,7 +49,7 @@
 		"@radix-ui/react-toggle": "^1.2.1",
 		"@radix-ui/react-toggle-group": "^1.2.1",
 		"@radix-ui/react-tooltip": "^1.4.1",
-		"@sentry/tanstackstart-react": "^10.42.0",
+		"@sentry/tanstackstart-react": "^11.25.0",
 		"@tailwindcss/vite": "^4.3.5",
 		"@tanstack/react-devtools": "latest",
 		"@tanstack/react-form": "latest",
