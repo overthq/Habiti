@@ -25,7 +25,7 @@
 		"@opentelemetry/context-async-hooks": "^2.12.0",
 		"@opentelemetry/core": "^3.1.1",
 		"@opentelemetry/exporter-trace-otlp-http": "^0.301.2",
-		"@opentelemetry/resources": "^2.12.0",
+		"@opentelemetry/resources": "^3.1.2",
 		"@opentelemetry/sdk-trace-base": "^2.12.0",
 		"@opentelemetry/semantic-conventions": "^1.45.0",
 		"@prisma/adapter-pg": "^7.10.1",
